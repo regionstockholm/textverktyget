@@ -15,12 +15,14 @@ export default defineModel({
   },
   "temperature": "supported",
   "structuredOutput": "prompt",
-  "status": "preview",
+  "status": "retired",
   "metadata": {
-    "reviewedAt": "2026-10-04",
-    "revision": 1,
+    "reviewedAt": "2026-12-02",
+    "revision": 2,
+    "retirementDate": "2026-07-28",
+    "replacementModelId": "gemini-3.8-flash",
     "sources": [
-      "https://generativelanguage.googleapis.com/v1beta/models"
+      "https://ai.google.dev/gemini-api/docs/deprecations"
     ],
     "notes": "Published context and output limits captured from the serving provider. Account access and live generation have not been tested. The model-list API supplied identity but no per-model request specification.",
     "generatedBy": "catalog-maintenance",

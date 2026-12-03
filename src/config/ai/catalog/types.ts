@@ -32,7 +32,7 @@ export interface ModelInput<P extends ProviderId = ProviderId, R extends Reasoni
   apiStyle?: "chat" | "responses" | "azure-v1-chat" | "vertex-anthropic" | "vertex-openai" | "bedrock-invoke" | "bedrock-mantle";
   readiness?: { adapter: "supported" | "pending"; live: "untested" | "passed"; specifications: "verified" | "conservative" | "pending" };
   status: ModelStatus;
-  metadata: { reviewedAt: string; revision: number; sources: readonly string[]; notes: string; retirementDate?: string; generatedBy?: "catalog-maintenance"; sourceHash?: string };
+  metadata: { reviewedAt: string; revision: number; sources: readonly string[]; notes: string; retirementDate?: string; replacementModelId?: string; generatedBy?: "catalog-maintenance"; sourceHash?: string };
   defaults?: { temperature?: number; outputFraction?: number };
 }
 
@@ -71,6 +71,7 @@ export interface LlmSettings {
 
 export interface ModelCapabilities {
   contextWindow: number;
+  maxInputTokens?: number;
   maxOutputTokens: number;
   temperature: boolean;
   reasoning: boolean;

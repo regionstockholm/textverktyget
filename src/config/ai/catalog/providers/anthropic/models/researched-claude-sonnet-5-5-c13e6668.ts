@@ -4,7 +4,7 @@ import type { AnthropicModelInput } from "../types.js";
 export default defineModel({
   "provider": "anthropic",
   "id": "claude-sonnet-5-5",
-  "displayName": "claude-sonnet-5-5",
+  "displayName": "Claude Sonnet 5.5",
   "limits": {
     "contextWindow": 1000000,
     "maxOutputTokens": 128000,
@@ -16,11 +16,11 @@ export default defineModel({
     "canDisable": false
   },
   "temperature": "unsupported",
-  "structuredOutput": "prompt",
+  "structuredOutput": "json-schema",
   "status": "active",
   "metadata": {
-    "reviewedAt": "2026-10-04",
-    "revision": 1,
+    "reviewedAt": "2026-12-02",
+    "revision": 2,
     "sources": [
       "https://platform.claude.com/docs/en/models/sonnet-5-5/overview.md"
     ],

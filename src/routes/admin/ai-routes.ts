@@ -2,7 +2,7 @@ import type { Router } from "express";
 import configService from "../../services/config/config-service.js";
 import { getPrismaClient } from "../../config/database/prisma-client.js";
 import { sendSuccess, sendError } from "../../utils/api/api-responses.js";
-import { PROVIDERS, normalizeProviderId, assertProviderConfigured, providerAvailability, validateLlmSettings, type ProviderId } from "../../config/ai/provider-registry.js";
+import { PROVIDERS, normalizeProviderId, assertProviderConfigured, modelCapabilities, providerAvailability, validateLlmSettings, type ProviderId } from "../../config/ai/provider-registry.js";
 import { generateText } from "../../config/ai/providers/transport.js";
 import { listAdminModels, requireModelDefinition } from "../../config/ai/catalog/index.js";
 
@@ -66,8 +66,9 @@ export function registerAdminAiRoutes(router: Router): void {
       const provider = normalizeProviderId(req.body?.provider);
       assertProviderConfigured(provider);
       const settings = validateLlmSettings(provider, req.body.settings);
+      const { reasoningAlwaysOn } = modelCapabilities(provider, settings.model, settings.modelProfile);
       const started = Date.now();
-      await generateText(provider, { ...settings, maxOutputTokens: Math.min(settings.maxOutputTokens, 128), useWebSearch: false, useThinking: false }, "Reply with a short greeting.");
+      await generateText(provider, { ...settings, maxOutputTokens: Math.min(settings.maxOutputTokens, reasoningAlwaysOn ? 8192 : 128), useWebSearch: false, useThinking: reasoningAlwaysOn }, "Reply with a short greeting.");
       sendSuccess(res, { provider, model: settings.model, latencyMs: Date.now() - started });
     } catch (error) { sendError(res, 400, error instanceof Error ? error.message : "Connection test failed"); }
   });

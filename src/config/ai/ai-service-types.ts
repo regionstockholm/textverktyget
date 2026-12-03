@@ -12,6 +12,8 @@ export interface ProcessingOptions {
   taskPromptMode?: "rewritePlanDraft" | "sourceAnalysis";
   paragraphCount?: number | string;
   senderIntent?: string;
+  selectedTaskPrompt?: string;
+  targetAudienceInstructions?: string;
   repairInstructions?: string;
   targetAudience: string;
   checkboxContent: string | string[];

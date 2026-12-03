@@ -7,6 +7,7 @@ export default defineModel({
   "displayName": "GPT-6 Sol",
   "limits": {
     "contextWindow": 1050000,
+    "maxInputTokens": 922000,
     "maxOutputTokens": 128000,
     "verification": "verified"
   },
@@ -17,11 +18,11 @@ export default defineModel({
     "canDisable": true
   },
   "temperature": "unsupported",
-  "structuredOutput": "prompt",
+  "structuredOutput": "json-schema",
   "status": "active",
   "metadata": {
-    "reviewedAt": "2026-10-04",
-    "revision": 1,
+    "reviewedAt": "2026-12-02",
+    "revision": 2,
     "sources": [
       "https://developers.openai.com/api/docs/models/gpt-6-sol.md"
     ],
@@ -30,7 +31,7 @@ export default defineModel({
     "sourceHash": "8250fec500df31d551bf994b7314208a56fe736d4253a817d136ef826fd0d709"
   },
   "outputTokenParameter": "max_completion_tokens",
-  "apiStyle": "chat",
+  "apiStyle": "responses",
   "readiness": {
     "adapter": "supported",
     "live": "untested",

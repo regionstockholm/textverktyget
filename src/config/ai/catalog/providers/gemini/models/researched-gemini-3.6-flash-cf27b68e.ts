@@ -16,16 +16,17 @@ export default defineModel({
     "disabledLevel": "low",
     "canDisable": false
   },
-  "temperature": "supported",
+  "temperature": "unsupported",
   "structuredOutput": "json-schema",
   "status": "active",
   "metadata": {
-    "reviewedAt": "2026-10-05",
-    "revision": 2,
+    "reviewedAt": "2026-12-02",
+    "revision": 3,
     "sources": [
       "https://github.com/google-gemini/cookbook/blob/main/quickstarts/Grounding.ipynb",
       "https://github.com/google-gemini/cookbook/blob/archive/generate-content-api/quickstarts/Grounding.ipynb",
-      "https://generativelanguage.googleapis.com/v1beta/models"
+      "https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash",
+      "https://ai.google.dev/gemini-api/docs/gemini-3"
     ],
     "notes": "Published context and output limits captured from the serving provider. Account access and live generation have not been tested. The model-list API supplied identity but no per-model request specification. Uses the documented Gemini 3 thinking-level API; low is selected and full disabling is not assumed.",
     "generatedBy": "catalog-maintenance",

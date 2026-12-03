@@ -3,6 +3,7 @@ import { GoogleAuth } from "google-auth-library";
 import { BedrockRuntimeClient, ConverseCommand, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
 import { PROVIDERS, assertProviderConfigured, hasEnvironmentValue, modelCapabilities, type ProviderId, type LlmSettings } from "../provider-registry.js";
 import { requireModelDefinition } from "../catalog/index.js";
+import { inputTokenBudget } from "../catalog/token-budget.js";
 import { anthropicThinking, responsesReasoning, readResponseOutput, assertCompleteResponse, IncompleteOutputError } from "./request-policy.js";
 import { appendGroundingSources } from "./grounding.js";
 
@@ -49,18 +50,19 @@ function readContent(content: unknown): string {
 export async function generateText(provider: ProviderId, settings: LlmSettings, prompt: string, quality = false): Promise<string> {
   assertProviderConfigured(provider);
   const definition = requireModelDefinition(provider, settings.model, settings.modelProfile);
-  if (!definition.deploymentRequired && settings.model !== definition.id && settings.model !== definition.apiModelId && !definition.aliases.includes(settings.model)) throw new ProviderError("Model ID does not match its local profile.");
+  const acceptedIds = [definition.id, definition.apiModelId, ...definition.aliases];
+  const model = provider === "gemini" && !acceptedIds.includes(settings.model) ? settings.model.replace(/^models\//, "") : settings.model;
+  if (!definition.deploymentRequired && !acceptedIds.includes(model)) throw new ProviderError("Model ID does not match its local profile.");
   const caps = modelCapabilities(provider, settings.model, definition.id);
   const policy = definition.reasoning;
-  const apiModelId = !definition.deploymentRequired && settings.model === definition.id ? definition.apiModelId : settings.model;
+  const apiModelId = !definition.deploymentRequired && model === definition.id ? definition.apiModelId : model;
   const maxOutputTokens = Math.min(settings.maxOutputTokens, definition.limits.maxOutputTokens);
-  const window = Math.min(settings.contextWindow ?? caps.contextWindow, caps.contextWindow);
   const key = resolveCredential(provider, quality);
   const timeout = Math.max(1000, Math.min(600000, Number(process.env.LLM_TIMEOUT_MS) || (provider === "local" ? 180000 : 90000)));
   const signal = AbortSignal.timeout(timeout);
   const messages = [{ role: "user", content: quality ? `Return valid JSON only matching this schema: ${JSON.stringify(QUALITY_SCHEMA)}\n\n${prompt}` : prompt }];
   const estimatedInput = Math.ceil(messages[0]!.content.length / 2);
-  if (estimatedInput + maxOutputTokens > window || estimatedInput > (definition.limits.maxInputTokens ?? window)) throw new ProviderError("Text and prompt exceed this model's configured context window. Reduce input or adjust model settings.");
+  if (estimatedInput > inputTokenBudget(definition.limits, maxOutputTokens, settings.contextWindow)) throw new ProviderError("Text and prompt exceed this model's configured input budget. Reduce input or adjust model settings.");
   const sendTemperature = definition.temperature === "supported" || (definition.temperature === "without-reasoning" && !settings.useThinking);
   try {
     let text = "";
@@ -104,7 +106,7 @@ export async function generateText(provider: ProviderId, settings: LlmSettings, 
         maxOutputTokens,
         ...(sendTemperature ? { temperature: settings.temperature } : {}),
         ...(policy.mode === "gemini-budget" ? { thinkingConfig: { thinkingBudget: settings.useThinking ? policy.enabledBudget : policy.disabledBudget } } : {}),
-        ...(policy.mode === "gemini-level" ? { thinkingConfig: { thinkingLevel: (settings.useThinking || !policy.canDisable ? policy.enabledLevel : policy.disabledLevel) as ThinkingLevel } } : {}),
+        ...(policy.mode === "gemini-level" ? { thinkingConfig: { thinkingLevel: ThinkingLevel[(settings.useThinking || !policy.canDisable ? policy.enabledLevel : policy.disabledLevel).toUpperCase() as keyof typeof ThinkingLevel] } } : {}),
         ...(settings.useWebSearch && caps.webSearch && !quality ? { tools: [{ googleSearch: {} }] } : {}),
         ...(quality && caps.structuredOutput ? { responseMimeType: "application/json", ...(definition.structuredOutput === "json-schema" ? { responseJsonSchema: QUALITY_SCHEMA } : {}) } : {}),
         httpOptions: { timeout },
@@ -128,10 +130,13 @@ export async function generateText(provider: ProviderId, settings: LlmSettings, 
         }
       } finally { client.destroy(); }
     } else if (provider === "anthropic") {
+      const { output_config: outputConfig, ...thinking } = anthropicThinking(policy, settings.useThinking, maxOutputTokens);
       const result = await post(`${PROVIDERS.anthropic.endpoint}/messages`, { "x-api-key": key, "anthropic-version": "2023-06-01" }, {
         model: apiModelId, messages, max_tokens: maxOutputTokens,
-        ...anthropicThinking(policy, settings.useThinking, maxOutputTokens),
-        ...(quality && definition.structuredOutput === "json-schema" ? { output_config: { ...(policy.mode === "anthropic-adaptive" ? { effort: policy.enabledEffort } : {}), format: { type: "json_schema", schema: QUALITY_SCHEMA } } } : {}),
+        ...thinking,
+        ...(quality && definition.structuredOutput === "json-schema"
+          ? { output_config: { ...outputConfig, format: { type: "json_schema", schema: QUALITY_SCHEMA } } }
+          : outputConfig ? { output_config: outputConfig } : {}),
         ...(sendTemperature ? { temperature: settings.temperature } : {}),
       }, signal);
       assertCompleteResponse(result);

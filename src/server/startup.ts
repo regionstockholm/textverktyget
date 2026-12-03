@@ -3,7 +3,10 @@ import type { Application } from "express";
 import { createApp } from "./app.js";
 import { setupRoutes } from "./routes.js";
 import { testConnection } from "../config/database/db-connection.js";
-import { applyDefaultConfigIfDatabaseEmpty } from "../services/config/default-config-bootstrap-service.js";
+import {
+  applyDefaultConfigIfDatabaseEmpty,
+  refreshKlarsprakDefaults,
+} from "../services/config/default-config-bootstrap-service.js";
 import { ensureTaskPromptDefaults } from "../services/tasks/task-prompt-bootstrap-service.js";
 import { assertSafeAdminCredentialsForStartup } from "../config/security/admin-credential-policy.js";
 import { isUserLoginEnabled } from "../config/security/access-config.js";
@@ -81,6 +84,8 @@ async function bootstrapDatabaseDefaults(): Promise<void> {
       console.log(
         `[Startup] Applied default config (${bootstrapResult.tasksCreated} tasks, ${bootstrapResult.promptsCreated} prompts, ${bootstrapResult.ordlistaCreated} ordlista entries)`,
       );
+    } else {
+      await refreshKlarsprakDefaults();
     }
 
     const promptResult = await ensureTaskPromptDefaults("startup");

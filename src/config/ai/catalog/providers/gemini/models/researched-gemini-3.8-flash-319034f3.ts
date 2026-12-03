@@ -7,6 +7,7 @@ export default defineModel({
   "displayName": "Gemini 3.8 Flash",
   "limits": {
     "contextWindow": 1048576,
+    "maxInputTokens": 1048576,
     "maxOutputTokens": 65536,
     "verification": "verified"
   },
@@ -16,16 +17,17 @@ export default defineModel({
     "disabledLevel": "low",
     "canDisable": false
   },
-  "temperature": "supported",
+  "temperature": "unsupported",
   "structuredOutput": "json-schema",
   "status": "active",
   "metadata": {
-    "reviewedAt": "2026-10-05",
-    "revision": 2,
+    "reviewedAt": "2026-12-02",
+    "revision": 3,
     "sources": [
       "https://github.com/google-gemini/cookbook/blob/main/quickstarts/Grounding.ipynb",
       "https://github.com/google-gemini/cookbook/blob/archive/generate-content-api/quickstarts/Grounding.ipynb",
-      "https://generativelanguage.googleapis.com/v1beta/models"
+      "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
+      "https://ai.google.dev/gemini-api/docs/whats-new-gemini-3.8"
     ],
     "notes": "Published context and output limits captured from the serving provider. The model-list API supplied identity but no per-model request specification. Uses the documented Gemini 3 thinking-level API; low is selected and full disabling is not assumed. Live synthetic generation and quality JSON passed 2026-10-05T07:31:44.067Z; account access can differ between installations.",
     "generatedBy": "catalog-maintenance",

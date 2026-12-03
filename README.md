@@ -25,9 +25,7 @@ ordlista. Grundinställningarna utgår från Region Stockholm som avsändare. De
 
 ## Promptar
 
-Promptarna går att läsa i sin helhet:
-- [Standardpromptar (riktat mot invånare i Region Stockholm)](https://github.com/regionstockholm/textverktyget/blob/main/documentation/textverktyget-readable-prompts.md).
-- [Region Stockholms intranät (utformat för texter på Region Stockholms intranät)](https://github.com/regionstockholm/textverktyget/blob/main/documentation/textverktyget-readable-prompts.md).
+Promptarna går att läsa i sin helhet i [documentation/textverktyget-readable-prompts.md](https://github.com/regionstockholm/textverktyget/blob/main/documentation/textverktyget-readable-prompts.md).
 
 ## Så fungerar verktyget
 
@@ -48,7 +46,7 @@ använder Google Gemini 2.5 Flash. Vald modell kan ändras i adminpanelen.
   du har bedömt AI-tjänsten, lagringen och verksamhetens krav på
   informationssäkerhet.
 - **Textloggning är alltid aktiv.** Text som skickas för bearbetning sparas i
-  databasen och i dagliga loggfiler. Lagringstiden är minst 30 dagar, även
+  databasen och i dagliga loggfiler. Lagringstiden är minst 90 dagar, även
   lokalt. Läs [om lagring i
   wikin](https://github.com/regionstockholm/textverktyget/wiki/Datamodell-och-lagring).
 - **API-användning kan kosta pengar.** Ett abonnemang på en chattjänst omfattar
@@ -151,7 +149,6 @@ med egna värden:
 ADMIN_API_KEY=en_egen_slumpmässig_hemlighet
 CONFIG_MASTER_KEY=en_annan_slumpmässig_hemlighet
 POSTGRES_PASSWORD=ett_slumpmässigt_databaslösenord
-SESSION_SECRET=en_separat_slumpmässig_hemlighet_minst_32_tecken
 ```
 
 `ADMIN_API_KEY` är lösenordet för att komma åt administratörsläget. Du kan
@@ -256,11 +253,37 @@ Vanligt stopp och ombyggnad behåller alla sparade inställningar och användare
 **Använd inte `docker compose down -v` för felsökning. Det raderar bland annat
 databas, konton, inställningar och textloggfiler.**
 
-### Textloggar och valfri kopia i projektmappen
+### Text- och inloggningsloggar och valfri kopia i projektmappen
 
 Inskickade texter sparas både i databasen (för CSV-export i adminpanelen) och
 som dagliga `ÅÅÅÅ-MM-DD.jsonl` i Docker-volymen `textverktyg_logs`, monterad på
-`/app/logs`. Varje rad innehåller `username`, `time_utc` och `text`.
+`/app/logs`. Nya rader innehåller `username`, `time_swedish` och `text`.
+Tider i loggfiler och CSV visas i `Europe/Stockholm`, med korrekt sommar-/vintertid
+och UTC-offset, exempelvis `2026-11-03T12:00:00.000+01:00`. Filnamn följer svensk
+kalenderdag. Databasens tidsstämplar behålls oförändrade. Äldre JSONL-rader med
+`time_utc` skrivs inte om; textens CSV-export visar även äldre poster i svensk tid.
+
+Inloggningar sparas i en separat databastabell och `access-ÅÅÅÅ-MM-DD.jsonl` i
+samma katalog, med samma behörigheter och eventuell värdspegling. Registrering
+sker först när verktygets skyddade sida har laddats och bekräftat en giltig
+session. Inloggningssidan gör ingen ny kontroll. Omladdning och flera flikar
+räknas inte som nya inloggningar. Varken lösenord, riktig sessionsnyckel eller
+inskickade texter sparas i inloggningsloggen.
+
+Under **Admin → Loggar → Inloggningslogg** exporteras en separat CSV med en rad
+per session: användarnamn, antal inloggningar under de senaste 90 dagarna och
+tidpunkter för inloggning samt eventuell aktiv utloggning. Tom utloggningstid
+betyder att ingen aktiv utloggning registrerats, inte att användaren är online.
+Stängd webbläsare, timeout och borttaget konto ger ingen påhittad utloggningstid.
+Sessionshistoriken gallras vid start och varje timme efter 90 dagar, oberoende
+av textloggens inställning. Kontoborttagning tar inte bort historiken i förtid.
+En session som fortsätter vara aktiv längre än 90 dagar räknas inte på nytt.
+
+Loggfel ändrar inte lyckad autentisering eller hindrar utloggning. Vid fel
+skrivs ett driftfel utan känsliga uppgifter. Databasen är källa för CSV;
+ett filfel kan därför ge en lucka i JSONL men inte i databasens historik.
+Utebliven webbläsarbekräftelse eller databasfel kan ge en saknad sessionspost.
+Ingen historik från före införandet kan återskapas.
 Drift- och felloggar visas separat med `docker compose logs app`.
 
 Starta med `sh scripts/docker-up.sh` för att även använda en **befintlig**
@@ -274,46 +297,24 @@ ut varför extrakopian inte aktiverades. Skriptet skapar inte värdmappen och
 Startskriptet kräver `sh` (Linux/macOS eller WSL). De befintliga Windows-bat-
 skripten använder fortsatt enbart ordinarie lagring.
 
-På en Linux-server med vanlig Docker (utan rootless-läge eller UID-remappning)
-kan du ge din vanliga användare läsåtkomst via en separat grupp. Kör från
-projektmappen som din vanliga VPS-användare, inte från ett root-skal:
+På en Linux-server kan du förbereda mappen med:
 
 ```sh
-sudo groupadd --system textlogs
-sudo usermod -aG textlogs "$(id -un)"
-sudo mkdir -p logs
-sudo chown 1001:textlogs logs
-sudo chmod 2750 logs
+mkdir -p logs
+sudo chown 1001:1001 logs
+sudo chmod 750 logs
+sh scripts/docker-up.sh
 ```
 
-Skapa inte gruppen igen om den redan finns. Logga ut och in så att
-gruppmedlemskapet aktiveras, och kör sedan `sh scripts/docker-up.sh`.
-
-Appen kör som UID/GID `1001:1001` och äger mappen. `2750` låter appen skriva
-och gallra filer, medan gruppen kan lista och läsa dem. Setgid-biten (`2`)
-gör att nya filer ärver gruppen `textlogs`. Nya värdkopior skapas med `640`
-(gruppläsning), medan primärloggarna i Docker-volymen behåller `600`.
-En restriktiv process-umask kan begränsa behörigheterna ytterligare.
-
-Befintliga filer ändras inte automatiskt. För att även kunna läsa gamla
-JSONL-värdkopior, kör:
-
-```sh
-sudo find logs -maxdepth 1 -type f -name '*.jsonl' \
-  -exec chown 1001:textlogs {} + \
-  -exec chmod 640 {} +
-```
-
-Du kan därefter följa dagens logg utan sudo med
-`tail -f "logs/$(date -u +%F).jsonl"` efter första inskickade texten.
-Gruppen får inte ändra loggarna. Använd inte `chmod 777`.
-För rootless Docker eller UID-remappning måste värdens mappade UID kontrolleras
-först; använd inte `chown 1001` utan den kontrollen. Docker Desktop hanterar
+Appen kör som UID/GID `1001:1001`. Nya loggfiler får behörighet `600`; du kan
+behöva `sudo` för att läsa dem på värddatorn. Docker Desktop hanterar
 bind-mount-behörigheter annorlunda; startskriptets kontroll avgör åtkomsten.
+Du kan exempelvis följa dagens logg med
+`sudo tail -f "logs/$(TZ=Europe/Stockholm date +%F).jsonl"` efter första inskickade texten.
 
 Extrakopian får endast **nya** loggrader, inte historik från Docker-volymen.
-Båda filloggarna gallras vid start och varje timme enligt samma lagringstid:
-30 dagar som standard, med möjlighet att ändra i adminpanelen eller via
+Båda kopiorna av textloggen gallras vid start och varje timme enligt samma lagringstid:
+90 dagar som standard, med möjlighet att ändra i adminpanelen eller via
 `SUBMISSION_LOG_RETENTION_DAYS`. Fel i extrakopian varnas om i driftloggen men
 stoppar inte inskickningar eller ordinarie loggning. Behandla filerna som
 känsliga uppgifter: de innehåller inskickade texter och användarnamn.
@@ -360,15 +361,9 @@ mot internet som en genväg.
 - **Annan HTTPS-proxy eller driftplattform:** kan användas efter anpassning
   och granskning av proxyförtroende, cookies, klient-IP och åtkomstskydd.
   Det finns ingen färdig konfiguration för alla sådana miljöer.
-- **Adminsessioner:** sätt alltid `SESSION_SECRET` till en separat slumpmässig
-  hemlighet på minst 32 tecken, även utan användarkonton. Adminnyckeln anges
-  endast i `.env` som `ADMIN_API_KEY`; användarkonton ger aldrig adminbehörighet.
-  Adminsessioner lagras i PostgreSQL, gäller högst en timme och förstörs vid
-  utloggning. Byte av adminnyckel ogiltigförklarar befintlig adminbehörighet.
-  Admin och användare delar sessionscookie: inloggning eller utloggning i det
-  ena flödet avslutar också sessionen i det andra. Efter denna uppdatering
-  måste administratörer logga in igen. Återskapa app-containern efter ändringar.
 - **Med eller utan användarkonton:** `USER_LOGIN_ENABLED=true` kräver inloggning.
+  Sätt också `SESSION_SECRET` till en separat slumpmässig hemlighet på minst
+  32 tecken, exempelvis med genereringskommandot ovan, och återskapa app-containern.
   Med `USER_LOGIN_ENABLED=false` kan alla som når tjänsten använda den och
   förbruka AI-kvot.
   Ett användarkonto ger inte tillgång till adminpanelen.

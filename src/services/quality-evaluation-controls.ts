@@ -380,25 +380,18 @@ export async function updateProcessingOptions(
 }
 
 /**
- * Prepares evaluation prompt with actual content
- * @param originalText Original text content
- * @param processedText Processed text content
- * @param promptUsed Prompt used for processing
- * @returns Prepared evaluation prompt
- */
-/**
  * Evaluates the quality of processed text using AI
  * @param recordId The ID of the record to evaluate
  * @param originalText The original text
  * @param processedText The processed text
- * @param promptUsed The prompt used for processing
+ * @param taskPrompt The selected task's instructions
  * @returns Promise resolving to the quality score
  */
 export async function evaluateTextQualityDetailed(
   recordId: number,
   originalText: string,
   processedText: string,
-  promptUsed: string,
+  taskPrompt: string,
   rewritePlanDraft?: string,
   trace?: ProcessTrace,
   senderIntent?: string,
@@ -410,8 +403,8 @@ export async function evaluateTextQualityDetailed(
     validateRecordId(recordId);
     validateTextInput(originalText, processedText);
 
-    if (!promptUsed || typeof promptUsed !== "string") {
-      throw new Error("Prompt used must be a non-empty string");
+    if (!taskPrompt || typeof taskPrompt !== "string") {
+      throw new Error("Task prompt must be a non-empty string");
     }
 
     logger.info("process.quality.started", {
@@ -429,7 +422,7 @@ export async function evaluateTextQualityDetailed(
     const evaluationPrompt = prepareEvaluationPrompt(
       originalText,
       processedText,
-      promptUsed,
+      taskPrompt,
       rewritePlanDraft,
       promptTemplate,
       senderIntentPrompt,

@@ -19,9 +19,6 @@ import configService, {
 } from "../services/config/config-service.js";
 import { getPrismaClient } from "../config/database/prisma-client.js";
 import {
-  normalizeGeminiModel,
-} from "../config/ai/model-whitelist.js";
-import {
   AI_PROVIDERS,
   type AIProvider,
 } from "../config/ai/ai-config.js";
@@ -405,9 +402,7 @@ async function importBackupPayload(
   const targetAudienceEntries = payload.settings.targetAudiences;
   const ordlistaEntries = payload.settings.ordlista;
   const taskEntries = payload.settings.tasks;
-  const geminiModel = normalizeGeminiModel(
-    payload.settings.providers.gemini.model,
-  );
+  const geminiModel = payload.settings.providers.gemini.model;
   const runtimeSettings =
     payload.settings.global.runtimeSettings ?? ({} as Record<string, unknown>);
   let importedPromptCount = 0;

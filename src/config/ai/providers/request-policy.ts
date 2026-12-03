@@ -1,7 +1,6 @@
 import type { ReasoningPolicy } from "../catalog/types.js";
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-export function anthropicThinking(policy: ReasoningPolicy, enabled: boolean, maxTokens: number): Record<string, JsonValue> {
+export function anthropicThinking(policy: ReasoningPolicy, enabled: boolean, maxTokens: number): { thinking?: { type: string; budget_tokens?: number }; output_config?: { effort: string } } {
   if (policy.mode === "anthropic-adaptive") {
     const on = enabled || !policy.canDisable;
     return on ? { thinking: { type: "adaptive" }, output_config: { effort: policy.enabledEffort } } : { thinking: { type: "disabled" } };
