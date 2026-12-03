@@ -12,6 +12,7 @@ import { createRateLimiter } from "../../utils/rate-limiter.js";
 import configService from "../../services/config/config-service.js";
 import { createCircuitBreaker } from "../../utils/circuit-breaker.js";
 import { config } from "../app-config.js";
+import { validateQualityReportArtifact } from "../../services/summarize/pipeline-artifacts.js";
 
 export function getCurrentProvider(): AIProvider {
   const provider = process.env.AI_PROVIDER as AIProvider || DEFAULT_PROVIDER;
@@ -86,9 +87,7 @@ export async function getQualityScore(evaluationPrompt: string, trace?: { reques
   const response = await execute(evaluationPrompt, undefined, true, trace);
   const valid = (text: string): boolean => {
     try {
-      const report = JSON.parse(text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-      const score = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10;
-      return score(report.overall) && ["fidelity", "priorityOrder", "plainLanguage", "taskFit", "audienceFit", "intentFit"].every(key => score(report.subscores?.[key])) && Array.isArray(report.failures) && report.failures.every((item: any) => [item.sectionKey, item.dimension, item.reason].every(value => typeof value === "string"));
+      return validateQualityReportArtifact(JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")));
     } catch { return false; }
   };
   if (valid(response)) return response;

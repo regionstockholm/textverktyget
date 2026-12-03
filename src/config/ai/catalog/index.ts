@@ -57,7 +57,8 @@ export function createCatalog(builtins: readonly ProviderDefinition[], custom: r
     findModel(provider: ProviderId, apiModelId: string, profile?: string | null): ModelDefinition | undefined {
       const models = definitions.find(item => item.id === provider)?.models || [];
       if (profile) return models.find(item => item.id === profile);
-      return models.find(item => item.id === apiModelId || item.apiModelId === apiModelId || item.aliases.includes(apiModelId));
+      const byId = (id: string) => models.find(item => item.id === id || item.apiModelId === id || item.aliases.includes(id));
+      return byId(apiModelId) ?? (provider === "gemini" && apiModelId.startsWith("models/") ? byId(apiModelId.slice(7)) : undefined);
     },
   };
 }
@@ -71,7 +72,10 @@ export function findModelDefinition(provider: ProviderId, model: string, profile
 export function requireModelDefinition(provider: ProviderId, model: string, profile?: string | null): ModelDefinition {
   const definition = findModelDefinition(provider, model, profile);
   if (!definition) throw new Error(`Model ${provider}/${model || profile || "(missing)"} has no local definition. Register a model file or custom JSON profile and restart the application.`);
-  if (definition.status === "retired" || definition.status === "draft") throw new Error(`Model ${definition.displayName} is ${definition.status}; select an available model in admin settings.`);
+  if (definition.status === "retired" || definition.status === "draft") {
+    const replacement = definition.metadata.replacementModelId;
+    throw new Error(`Model ${definition.displayName} is ${definition.status}; select ${replacement || "an available model"} in admin settings.`);
+  }
   if (definition.readiness?.adapter === "pending") throw new Error(`Model ${definition.displayName} is inventoried but needs adapter/specification review before activation.`);
   return definition;
 }

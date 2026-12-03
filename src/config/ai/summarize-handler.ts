@@ -31,6 +31,7 @@ import {
   evaluateQualityGate,
   type QualityDimension,
   type QualityDimensionThresholds,
+  type QualityGateResult,
 } from "../../services/summarize/quality-gate.js";
 
 export function getRewritePlanTaskKey(
@@ -125,7 +126,7 @@ interface ExecuteQualityRepairFlowResult {
   repairAttempts: number;
   qualityPassed: boolean;
   failingDimensions: QualityDimension[];
-  qualityGateReason: "pass" | "missing_report" | "overall" | "subscores";
+  qualityGateReason: QualityGateResult["reason"];
 }
 
 export async function executeQualityRepairFlow(
@@ -496,8 +497,15 @@ export async function handleSummarization(
     const processingOptions: ProcessingOptions = { ...options };
     processingOptions.aiCallPurpose = "background";
     const runtimeSettings = await configService.getRuntimeSettings();
-    const senderIntentPrompt = await configService.getPrompt("senderIntent");
+    const { taskKey, targetAudience } = processingOptions;
+    const [senderIntentPrompt, taskPrompt, targetAudienceInstructions] = await Promise.all([
+      configService.getPrompt("senderIntent"),
+      configService.getPrompt("task", { taskKey }),
+      configService.getPrompt("targetAudience", { targetAudience }),
+    ]);
     processingOptions.senderIntent = senderIntentPrompt;
+    processingOptions.selectedTaskPrompt = taskPrompt;
+    processingOptions.targetAudienceInstructions = targetAudienceInstructions;
     updateProgress("analysis");
 
     let rewritePlanDraft = "";
@@ -688,7 +696,6 @@ export async function handleSummarization(
               repairMinScore,
               repairMinSubscore,
             } = resolveRepairRuntimeSettings(runtimeSettings);
-
             const {
               qualityScore,
               qualityReport,
@@ -714,20 +721,11 @@ export async function handleSummarization(
                         recordId,
                         text,
                         combinedResult.summary,
-                        promptUsed,
+                        taskPrompt,
                         rewritePlanDraft,
                         { requestId, processId },
                         processingOptions.senderIntent,
-                        {
-                          taskKey:
-                            typeof processingOptions.taskKey === "string"
-                              ? processingOptions.taskKey
-                              : "",
-                          targetAudience:
-                            typeof processingOptions.targetAudience === "string"
-                              ? processingOptions.targetAudience
-                              : "",
-                        },
+                        { taskKey, targetAudience, targetAudienceInstructions },
                       ),
                   ),
                 applyRepair: async (currentSummary, repairOptions) => {

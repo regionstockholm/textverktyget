@@ -34,11 +34,11 @@ function dimensionPriority(dimension: keyof QualitySubscoresArtifact): number {
       return 0;
     case "priorityOrder":
       return 1;
-    case "intentFit":
-      return 2;
     case "plainLanguage":
-      return 3;
+      return 2;
     case "audienceFit":
+      return 3;
+    case "intentFit":
       return 4;
     case "taskFit":
       return 5;

@@ -22,7 +22,7 @@ export interface QualityGateInput {
 
 export interface QualityGateResult {
   passes: boolean;
-  reason: "pass" | "missing_report" | "overall" | "subscores";
+  reason: "pass" | "missing_report" | "overall" | "subscores" | "reported_failures";
   failingDimensions: QualityDimension[];
   hasStructuredReport: boolean;
   overall: number;
@@ -149,11 +149,12 @@ export function evaluateQualityGate(
     config.minSubscore,
     config.dimensionThresholds,
   );
-  if (failingDimensions.length > 0) {
+  const reportedDimensions = input.qualityReport.failures.map(failure => failure.dimension);
+  if (failingDimensions.length > 0 || reportedDimensions.length > 0) {
     return {
       passes: false,
-      reason: "subscores",
-      failingDimensions,
+      reason: failingDimensions.length > 0 ? "subscores" : "reported_failures",
+      failingDimensions: [...new Set([...failingDimensions, ...reportedDimensions])],
       hasStructuredReport,
       overall,
     };

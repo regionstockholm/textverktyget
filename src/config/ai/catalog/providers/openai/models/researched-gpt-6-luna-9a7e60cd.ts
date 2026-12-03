@@ -7,6 +7,7 @@ export default defineModel({
   "displayName": "GPT-6 Luna",
   "limits": {
     "contextWindow": 1050000,
+    "maxInputTokens": 922000,
     "maxOutputTokens": 128000,
     "verification": "verified"
   },
@@ -17,11 +18,11 @@ export default defineModel({
     "canDisable": true
   },
   "temperature": "unsupported",
-  "structuredOutput": "prompt",
+  "structuredOutput": "json-schema",
   "status": "active",
   "metadata": {
-    "reviewedAt": "2026-10-04",
-    "revision": 1,
+    "reviewedAt": "2026-12-02",
+    "revision": 2,
     "sources": [
       "https://developers.openai.com/api/docs/models/gpt-6-luna.md"
     ],
@@ -30,7 +31,7 @@ export default defineModel({
     "sourceHash": "9bde4b64e369ace4696d98a7dd6ec8b8e0c6a8de090a116970d55dcd4cadfc7b"
   },
   "outputTokenParameter": "max_completion_tokens",
-  "apiStyle": "chat",
+  "apiStyle": "responses",
   "readiness": {
     "adapter": "supported",
     "live": "untested",

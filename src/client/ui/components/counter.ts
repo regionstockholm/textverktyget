@@ -8,7 +8,13 @@ export type TextAnalysisResult = {
 
 type TextSourceElement = HTMLElement | HTMLTextAreaElement | HTMLInputElement;
 
-const WORD_PATTERN = /^[a-zA-ZåäöÅÄÖ]+$/;
+const words = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter("sv", { granularity: "word" })
+  : undefined;
+const sentences = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter("sv", { granularity: "sentence" })
+  : undefined;
+const HAS_WORD = /[\p{L}\p{N}]/u;
 
 function isTextSourceElement(element: unknown): element is TextSourceElement {
   return element instanceof Element;
@@ -20,18 +26,6 @@ function isNonEmptyId(value: string): boolean {
 
 function getElementText(element: TextSourceElement): string {
   return "value" in element ? element.value : element.textContent || "";
-}
-
-function getWords(text: string): string[] {
-  if (!text.trim()) {
-    return [];
-  }
-
-  return text
-    .replace(/[^a-zA-Z0-9åäöÅÄÖ.!?]+/g, " ")
-    .replace(/\s+/g, " ")
-    .split(" ")
-    .filter((word) => WORD_PATTERN.test(word));
 }
 
 function formatNumber(value: number): string {
@@ -56,49 +50,40 @@ function updateDisplayElements(
   }
 }
 
-function countWords(text: string): number {
-  return getWords(text).length;
-}
-
-function countSentences(text: string): number {
-  if (!text.trim()) {
-    return 0;
-  }
-
-  const sentenceCount = (text.match(/[.!?]+/g) || []).length;
-  return Math.max(sentenceCount, 1);
-}
-
-function countLongWords(text: string): number {
-  return getWords(text).filter((word) => word.length > 6).length;
-}
-
-function calculateLIX(text: string): number {
-  const trimmedText = text.trim();
-  if (!trimmedText) {
-    return 0;
-  }
-
-  const wordCount = countWords(trimmedText);
-  if (wordCount === 0) {
-    return 0;
-  }
-
-  const sentenceCount = Math.max(countSentences(trimmedText), 1);
-  const longWordCount = countLongWords(trimmedText);
-  const wordsPerSentence = wordCount / sentenceCount;
-  const longWordsPercentage = (longWordCount * 100) / wordCount;
-
-  return Math.round(wordsPerSentence + longWordsPercentage);
-}
-
 export function analyzeText(text: string): TextAnalysisResult {
+  const content = text.normalize("NFC").replace(/^[ \t]*(?:[-*•]|\d+[.)])[ \t]+/gm, "• ");
+  // Keep hyphenated compounds, genitives like EU:s and times like 13:30 together.
+  const wordText = content.replace(/([\p{L}\p{N}])[-‑:](?=[\p{L}\p{N}])/gu, "$1");
+  const tokens = words
+    ? Array.from(words.segment(wordText)).filter(word => word.isWordLike).map(word => word.segment)
+    : wordText.match(/[\p{L}\p{M}\p{N}]+(?:[.’',][\p{L}\p{M}\p{N}]+)*/gu) ?? [];
+  const wordCount = tokens.length;
+  const longWordCount = tokens.filter(word => (word.match(/\p{L}/gu)?.length ?? 0) > 6).length;
+
+  // shortcut: protect common Swedish abbreviations; use a fuller abbreviation list if more cases skew LIX.
+  const sentenceText = content.replace(
+    /\b(?:t\.ex|bl\.a|d\.v\.s)\.(?=\s+\p{L})|\b(?:kl|ca|nr|kap)\.(?=\s+\p{N})/giu,
+    abbreviation => abbreviation.replace(/\./g, ""),
+  );
+  let sentenceCount = 0;
+  for (const block of sentenceText.split(/\r?\n[ \t]*(?:\r?\n|(?=• ))/)) {
+    // A soft line break can wrap a sentence; a new paragraph or list item can end it.
+    const body = block.replace(/\s+/g, " ");
+    const parts = sentences
+      ? Array.from(sentences.segment(body), part => part.segment)
+      : body.split(/[.!?…]+(?=\s|$)/u);
+    sentenceCount += parts.filter(part => HAS_WORD.test(part)).length;
+  }
+
+  const lixScore = wordCount && sentenceCount
+    ? Math.round(wordCount / sentenceCount + (longWordCount * 100) / wordCount)
+    : 0;
   return {
     characterCount: text.length,
-    lixScore: calculateLIX(text),
-    wordCount: countWords(text),
-    sentenceCount: countSentences(text),
-    longWordCount: countLongWords(text),
+    lixScore,
+    wordCount,
+    sentenceCount,
+    longWordCount,
   };
 }
 

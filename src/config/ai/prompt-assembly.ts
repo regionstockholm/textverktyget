@@ -29,8 +29,10 @@ async function buildOrdlistaUsagePrompt(): Promise<string> {
 export async function buildSystemMessage({
   taskKey,
   taskPromptMode,
+  selectedTaskPrompt,
   senderIntent,
   targetAudience,
+  targetAudienceInstructions,
   checkboxContent,
   rewritePlanDraft,
   repairInstructions,
@@ -49,15 +51,17 @@ export async function buildSystemMessage({
     typeof senderIntent === "string" && senderIntent.trim().length > 0
       ? senderIntent
       : await configService.getPrompt("senderIntent");
-  const targetPrompt = await configService.getPrompt("targetAudience", {
+  const targetPrompt = targetAudienceInstructions ?? await configService.getPrompt("targetAudience", {
     targetAudience,
   });
   const rulesPrompt = await configService.getPrompt("importantRules");
   const ordlistaUsagePrompt = await buildOrdlistaUsagePrompt();
-  const taskPrompt = await configService.getPrompt("task", {
+  const selectedTask = selectedTaskPrompt ?? await configService.getPrompt("task", {
     taskKey: typeof taskKey === "string" ? taskKey : undefined,
-    taskPromptMode,
   });
+  const taskPrompt = taskPromptMode
+    ? await configService.getPrompt("task", { taskKey, taskPromptMode })
+    : selectedTask;
 
   let message = rolePrompt;
   message += "\n\n";
@@ -78,7 +82,7 @@ export async function buildSystemMessage({
     rewritePlanDraft &&
     rewritePlanDraft.trim().length > 0
   ) {
-    message += "Omskrivningsutkast att FÖLJA (prioriterad ordning):\n";
+    message += "Omskrivningsutkast (föreslagen ordning; originaltexten avgör innehållet):\n";
     message += rewritePlanDraft.trim();
     message += "\n\n";
   }
@@ -86,7 +90,6 @@ export async function buildSystemMessage({
   message += taskPrompt;
 
   if (taskPromptMode) {
-    const selectedTask = await configService.getPrompt("task", { taskKey });
     message += `\n\nVALD UPPGIFT (kontext för analysen, utför inte sluttexten nu):\n${selectedTask}`;
     message += "\n\nGranska hela underlaget, även slutet. Ursprunglig placering är inte ett mått på vikt. Prioritera efter målgruppens behov och vald uppgift. Behåll ordningen om den redan fungerar; ändra annars dispositionen globalt.";
   } else if (repairInstructions?.trim()) {
@@ -97,7 +100,7 @@ export async function buildSystemMessage({
   message +=
     taskPromptMode
       ? "Returnera endast den begärda interna analysen, inte en sluttext. Här är hela underlaget som ska granskas:"
-      : "Ge mig ENDAST den slutgiltiga versionen av den bearbetade texten UTAN dina kommentarer. Följ omskrivningsutkastets disposition när ett utkast finns; uppgiftsprompten styr format och omfång. Här är texten som ska skrivas om:";
+      : "Ge mig ENDAST den slutgiltiga versionen av den bearbetade texten UTAN dina kommentarer. Använd omskrivningsutkastets disposition där den hjälper läsaren och stämmer med originaltexten. Uppgiftsprompten styr format och omfång. Här är texten som ska skrivas om:";
 
   return message;
 }

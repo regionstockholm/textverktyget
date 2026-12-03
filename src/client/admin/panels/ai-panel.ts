@@ -1,5 +1,6 @@
 import type { AdminContext } from "../admin_context.js";
 import type { AdminModel, LlmSettings, ProviderId } from "../../../config/ai/catalog/types.js";
+import { inputTokenBudget } from "../../../config/ai/catalog/token-budget.js";
 import { filterModels } from "./model-search.js";
 
 type Provider = { provider: ProviderId; label: string; configured: boolean; missingConfiguration: string[]; settings: LlmSettings; models: AdminModel[] };
@@ -22,6 +23,7 @@ export function initAiPanel(context: AdminContext) {
   const fallbackSelect = element<HTMLSelectElement>("llm-fallback");
   const testButton = element<HTMLButtonElement>("llm-test");
   const resetButton = element<HTMLButtonElement>("llm-reset-defaults");
+  const number = new Intl.NumberFormat("sv-SE");
   let providers: Provider[] = [];
   let activeProvider = "";
   let activeModel = "";
@@ -30,15 +32,60 @@ export function initAiPanel(context: AdminContext) {
   let profileId = "";
   const selected = () => providers.find(item => item.provider === refs.globalProvider.value);
   const selectedModel = () => selected()?.models.find(model => model.id === profileId);
+  const findModel = (models: AdminModel[], value: string) => {
+    const id = value.trim().replace(/^models\//, "");
+    return models.find(model => model.id === id || model.apiModelId === id || model.aliases.includes(id));
+  };
 
   function taskSearchCapability() {
     const provider = providers.find(item => item.provider === activeProvider);
-    const effectiveModel = (provider?.settings.taskModel || provider?.settings.model || "").replace(/^models\//, "");
-    const model = provider?.models.find(item => item.id === effectiveModel || item.apiModelId === effectiveModel || item.aliases.includes(effectiveModel) || (!provider.settings.taskModel && item.id === provider.settings.modelProfile));
+    const effectiveModel = provider?.settings.taskModel || provider?.settings.model || "";
+    const model = provider && findModel(provider.models, provider.settings.taskModel || provider.settings.modelProfile || effectiveModel);
     const help = element<HTMLElement>("task-search-capability");
     if (help) help.textContent = `Aktiv uppgiftsmodell: ${provider?.label || activeProvider} / ${effectiveModel || "ingen"}. ${model?.webSearch ? "Stöder sökning / grounding." : "Sökning / grounding stöds inte eller är inte verifierad för denna modell och adapter."}${fallbackProvider ? " Reservmodellens stöd kontrolleras också vid användning." : ""}`;
     const onOption = refs.taskDefWebSearchMode?.querySelector?.<HTMLOptionElement>('option[value="on"]');
     if (onOption) onOption.disabled = !model?.webSearch;
+  }
+
+  function showLimits() {
+    const output = element<HTMLElement>("llm-output-limit");
+    const model = selectedModel();
+    if (!model) {
+      output.textContent = "Modellen saknar en lokal definition. Välj en registrerad modell eller lägg till en lokal JSON-profil och starta om appen.";
+      return;
+    }
+    const inputLimit = model.maxInputTokens === undefined
+      ? `upp till ${number.format(model.contextWindow)} (kontexttak)`
+      : number.format(model.maxInputTokens);
+    const outputLimit = model.verification === "verified" ? "Max output" : "Max output enligt lokal profil";
+    const requestedOutput = Number(refs.geminiMax.value);
+    const requestedContext = Number(windowInput.value);
+    const validBudget = Number.isInteger(requestedOutput) && Number.isInteger(requestedContext)
+      && requestedContext >= 512 && requestedContext <= Number(windowInput.max)
+      && requestedOutput >= 1 && requestedOutput <= model.maxOutputTokens && requestedOutput < requestedContext;
+    const available = validBudget
+      ? ` Tillgänglig input med dessa inställningar: ${number.format(inputTokenBudget(model, requestedOutput, requestedContext))} tokens.`
+      : "";
+    output.textContent = `Max input: ${inputLimit} tokens. ${outputLimit}: ${number.format(model.maxOutputTokens)} tokens. Standardbudget för output: ${number.format(model.defaults.maxOutputTokens)} tokens.${available}`;
+  }
+
+  function showModelDetails() {
+    const model = selectedModel();
+    const details = model
+      ? [`Lokal definition: ${model.id}. Status: ${model.status}. Adapter: ${model.readiness.adapter}. Live-test: ${model.readiness.live}. Granskad: ${model.metadata.reviewedAt}, revision ${model.metadata.revision}.`, model.metadata.notes]
+      : ["Sparat modell-ID bevaras tills du väljer en ersättare."];
+    const models = selected()?.models || [];
+    for (const [label, profile] of [
+      ["Huvudmodell", model],
+      ["Uppgiftsmodell", findModel(models, taskInput.value)],
+      ["Bakgrundsmodell", findModel(models, backgroundInput.value)],
+    ] as const) {
+      if (!profile) continue;
+      const { replacementModelId, retirementDate } = profile.metadata;
+      if (retirementDate) details.push(`${label} ${profile.id}: stoppdatum ${retirementDate}.`);
+      if (replacementModelId) details.push(`${label}: välj ${replacementModelId} som ersättare.`);
+    }
+    element<HTMLElement>("llm-model-details").textContent = details.filter(Boolean).join(" ");
   }
 
   function capabilities(resetDefaults = false) {
@@ -55,23 +102,18 @@ export function initAiPanel(context: AdminContext) {
     if (!model?.reasoning) refs.geminiUseThinking.checked = false;
     if (model?.reasoningAlwaysOn) refs.geminiUseThinking.checked = true;
     refs.geminiMax.max = String(model?.maxOutputTokens || 0);
+    windowInput.max = String(model?.verification === "verified" ? model.contextWindow : 100000000);
     refs.geminiModel.readOnly = Boolean(model && !model.deploymentRequired);
-    if (model) {
-      const kind = model.verification === "verified" ? "Dokumenterad output-gräns" : "Konservativ/konfigurationsberoende output-gräns";
-      element<HTMLElement>("llm-output-limit").textContent = `${kind}: ${model.maxOutputTokens.toLocaleString("sv-SE")} tokens. Standard: ${model.defaults.maxOutputTokens.toLocaleString("sv-SE")} tokens.`;
-      element<HTMLElement>("llm-model-details").textContent = `Lokal definition: ${model.id}. Status: ${model.status}. Adapter: ${model.readiness.adapter}. Live-test: ${model.readiness.live}. Granskad: ${model.metadata.reviewedAt}, revision ${model.metadata.revision}. ${model.metadata.notes}`;
-      if (resetDefaults) {
-        windowInput.value = String(model.defaults.contextWindow);
-        refs.geminiMax.value = String(model.defaults.maxOutputTokens);
-        refs.geminiUseThinking.checked = model.defaults.useThinking;
-        refs.geminiUseSearch.checked = model.defaults.useWebSearch;
-        refs.geminiTemp.value = String(model.defaults.temperature);
-        refs.geminiTempSelected.textContent = `Vald: ${model.defaults.temperature}`;
-      }
-    } else {
-      element<HTMLElement>("llm-output-limit").textContent = "Modellen saknar en lokal definition. Välj en registrerad modell eller lägg till en lokal JSON-profil och starta om appen.";
-      element<HTMLElement>("llm-model-details").textContent = "Sparat modell-ID bevaras tills du väljer en ersättare.";
+    if (model && resetDefaults) {
+      windowInput.value = String(model.defaults.contextWindow);
+      refs.geminiMax.value = String(model.defaults.maxOutputTokens);
+      refs.geminiUseThinking.checked = model.defaults.useThinking;
+      refs.geminiUseSearch.checked = model.defaults.useWebSearch;
+      refs.geminiTemp.value = String(model.defaults.temperature);
+      refs.geminiTempSelected.textContent = `Vald: ${model.defaults.temperature}`;
     }
+    showLimits();
+    showModelDetails();
     refs.geminiTemp.disabled = !(model?.temperature || (model?.temperaturePolicy === "without-reasoning" && !refs.geminiUseThinking.checked));
     activeLabel.textContent = `Aktiv: ${providers.find(item => item.provider === activeProvider)?.label || activeProvider} / ${activeModel || "ingen modell"}. Val i formuläret gäller först när du sparar.`;
   }
@@ -95,7 +137,7 @@ export function initAiPanel(context: AdminContext) {
     if (!provider) return;
     const settings = provider.settings;
     search.value = "";
-    profileId = settings.modelProfile || provider.models.find(model => model.apiModelId === settings.model || model.id === settings.model || model.aliases.includes(settings.model))?.id || "";
+    profileId = settings.modelProfile || findModel(provider.models, settings.model)?.id || "";
     refs.geminiModel.value = settings.model.replace(/^models\//, "");
     refs.geminiTemp.value = String(settings.temperature);
     refs.geminiTempSelected.textContent = `Vald: ${settings.temperature}`;
@@ -111,7 +153,7 @@ export function initAiPanel(context: AdminContext) {
     for (const item of providers) {
       if (item.provider === provider.provider) continue;
       const option = new Option(item.label, item.provider);
-      const fallbackModel = item.models.find(model => model.id === item.settings.modelProfile || model.apiModelId === item.settings.model);
+      const fallbackModel = findModel(item.models, item.settings.modelProfile || item.settings.model);
       option.disabled = !item.configured || !item.settings.model || !fallbackModel || fallbackModel.status === "retired" || fallbackModel.readiness.adapter === "pending";
       fallbackSelect.add(option);
     }
@@ -153,6 +195,8 @@ export function initAiPanel(context: AdminContext) {
   refs.globalProvider.addEventListener("change", showProvider);
   search.addEventListener("input", populateModels);
   for (const input of [reasoningFilter, structuredFilter, previews, archived]) input.addEventListener("change", populateModels);
+  for (const input of [windowInput, refs.geminiMax]) input.addEventListener("input", showLimits);
+  for (const input of [taskInput, backgroundInput]) input.addEventListener("input", showModelDetails);
   refs.geminiUseThinking.addEventListener("change", () => capabilities());
   modelSelect.addEventListener("change", () => {
     profileId = modelSelect.value;

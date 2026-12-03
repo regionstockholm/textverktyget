@@ -1021,7 +1021,7 @@
                 <label><input id="llm-show-archived" type="checkbox" /> Visa äldre och ej färdiggranskade modeller</label>
               </div>
               <p id="llm-model-count" class="text-sm"></p>
-              <select id="llm-model-select" class="modal-input"></select>
+              <select id="llm-model-select" class="modal-input" aria-describedby="llm-model-details llm-output-limit"></select>
               <p id="llm-model-details" class="text-sm"></p>
               <button id="llm-reset-defaults" type="button" class="large-button outline-blue" disabled>Återställ modellens standardvärden</button>
               <div class="flex flex-column gap-2">
@@ -1030,7 +1030,7 @@
                 </label>
                 <input id="gemini-model" class="modal-input" type="text" />
                 <label class="admin-label" for="llm-context-window">Kontextfönster (tokens)</label>
-                <input id="llm-context-window" class="modal-input" type="number" min="512" max="100000000" />
+                <input id="llm-context-window" class="modal-input" type="number" min="512" max="100000000" aria-describedby="llm-output-limit" />
                 <p class="text-sm">Modellistan och funktionerna kommer från lokala definitionsfiler. För lokala modeller och deploymentprofiler: ange den kontextgräns som servern faktiskt stöder. Nya modeller registreras i katalogen eller via en lokal JSON-profil.</p>
                 <details>
                   <summary>Avancerat: separata modeller för uppgifter och bakgrund</summary>
@@ -1099,6 +1099,8 @@
                   id="gemini-max"
                   class="modal-input slider"
                   type="number"
+                  min="1"
+                  aria-describedby="llm-output-limit"
                 />
               </div>
               <div class="flex flex-column gap-2">

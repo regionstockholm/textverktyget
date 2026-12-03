@@ -7,6 +7,7 @@ export default defineModel({
   "displayName": "GPT-6 Astra",
   "limits": {
     "contextWindow": 1050000,
+    "maxInputTokens": 922000,
     "maxOutputTokens": 128000,
     "verification": "verified"
   },
@@ -17,11 +18,11 @@ export default defineModel({
     "canDisable": false
   },
   "temperature": "unsupported",
-  "structuredOutput": "prompt",
+  "structuredOutput": "json-schema",
   "status": "active",
   "metadata": {
-    "reviewedAt": "2026-10-04",
-    "revision": 1,
+    "reviewedAt": "2026-12-02",
+    "revision": 2,
     "sources": [
       "https://developers.openai.com/api/docs/models/gpt-6-astra.md"
     ],
@@ -30,7 +31,7 @@ export default defineModel({
     "sourceHash": "290905c5491e594376583ae22c7d21b3b6f5469074c9a7de0189bd3ae54b290a"
   },
   "outputTokenParameter": "max_completion_tokens",
-  "apiStyle": "chat",
+  "apiStyle": "responses",
   "readiness": {
     "adapter": "supported",
     "live": "untested",

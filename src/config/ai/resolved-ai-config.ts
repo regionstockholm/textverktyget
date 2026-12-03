@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import configService from "../../services/config/config-service.js";
 import { assertProviderConfigured, providerAvailability, normalizeProviderId, modelCapabilities, type ProviderId, type LlmSettings } from "./provider-registry.js";
 import { requireModelDefinition } from "./catalog/index.js";
+import { inputTokenBudget } from "./catalog/token-budget.js";
 
 export interface ResolvedAiConfig {
   provider: ProviderId;
@@ -59,15 +60,14 @@ export function modelForCall(settings: LlmSettings, task: boolean): LlmSettings 
 }
 
 export function chunkSizeForModel(provider: ProviderId, settings: LlmSettings): number {
-  const window = settings.contextWindow ?? modelCapabilities(provider, settings.model, settings.modelProfile).contextWindow;
+  const limits = modelCapabilities(provider, settings.model, settings.modelProfile);
+  const window = Math.min(settings.contextWindow ?? limits.contextWindow, limits.contextWindow);
   // Reserve space for prompt assembly and output; use a conservative character estimate.
-  return Math.max(256, Math.floor((window - settings.maxOutputTokens - Math.min(4096, window / 4)) * 2));
+  return Math.max(256, Math.floor((inputTokenBudget(limits, settings.maxOutputTokens, window) - Math.min(4096, window / 4)) * 2));
 }
 
 /** Same conservative input estimate as the transport, including actual prompt size. */
 export function availableInputCharacters(provider: ProviderId, settings: LlmSettings): number {
   const definition = requireModelDefinition(provider, settings.model, settings.modelProfile);
-  const window = Math.min(settings.contextWindow ?? definition.limits.contextWindow, definition.limits.contextWindow);
-  const output = Math.min(settings.maxOutputTokens, definition.limits.maxOutputTokens);
-  return Math.max(0, Math.floor(Math.min(window - output, definition.limits.maxInputTokens ?? window) * 2));
+  return inputTokenBudget(definition.limits, settings.maxOutputTokens, settings.contextWindow) * 2;
 }

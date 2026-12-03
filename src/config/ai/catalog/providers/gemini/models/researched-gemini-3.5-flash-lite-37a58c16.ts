@@ -7,27 +7,29 @@ export default defineModel({
   "displayName": "Gemini 3.5 Flash Lite",
   "limits": {
     "contextWindow": 1048576,
+    "maxInputTokens": 1048576,
     "maxOutputTokens": 65536,
     "verification": "verified"
   },
   "reasoning": {
     "mode": "gemini-level",
-    "enabledLevel": "low",
-    "disabledLevel": "low",
+    "enabledLevel": "minimal",
+    "disabledLevel": "minimal",
     "canDisable": false
   },
-  "temperature": "supported",
+  "temperature": "unsupported",
   "structuredOutput": "json-schema",
   "status": "active",
   "metadata": {
-    "reviewedAt": "2026-10-05",
-    "revision": 2,
+    "reviewedAt": "2026-12-02",
+    "revision": 3,
     "sources": [
       "https://github.com/google-gemini/cookbook/blob/main/quickstarts/Grounding.ipynb",
       "https://github.com/google-gemini/cookbook/blob/archive/generate-content-api/quickstarts/Grounding.ipynb",
-      "https://generativelanguage.googleapis.com/v1beta/models"
+      "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
+      "https://ai.google.dev/gemini-api/docs/thinking"
     ],
-    "notes": "Published context and output limits captured from the serving provider. Account access and live generation have not been tested. The model-list API supplied identity but no per-model request specification. Uses the documented Gemini 3 thinking-level API; low is selected and full disabling is not assumed.",
+    "notes": "",
     "generatedBy": "catalog-maintenance",
     "sourceHash": "add7e228ebaac2430f1d53c206623bd8b341e21b8b721b32eccf427ee4a8d9b5"
   },

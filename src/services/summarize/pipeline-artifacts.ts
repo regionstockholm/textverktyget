@@ -43,7 +43,7 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 function isSubscore(value: unknown): boolean {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 10;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10;
 }
 
 export function validateQualityReportArtifact(value: unknown): value is QualityReportArtifact {
