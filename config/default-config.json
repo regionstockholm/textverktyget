@@ -10,11 +10,11 @@
     },
     "providers": {
       "gemini": {
-        "modelProfile": "gemini-3.8-flash",
+        "modelProfile": "gemini-4-hydrogen",
         "contextWindow": 1048576,
         "taskModel": null,
         "backgroundModel": null,
-        "model": "gemini-3.8-flash",
+        "model": "gemini-4-hydrogen",
         "temperature": 0.7,
         "maxOutputTokens": 62259,
         "useWebSearch": true,

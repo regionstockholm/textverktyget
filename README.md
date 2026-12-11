@@ -25,7 +25,10 @@ ordlista. Grundinställningarna utgår från Region Stockholm som avsändare. De
 
 ## Promptar
 
-Promptarna går att läsa i sin helhet i [documentation/textverktyget-readable-prompts.md](https://github.com/regionstockholm/textverktyget/blob/main/documentation/textverktyget-readable-prompts.md).
+Promptarna går att läsa i sin helhet:
+
+- [Standardpromptar (riktat mot invånare i Region Stockholm)](https://github.com/regionstockholm/textverktyget/blob/main/documentation/textverktyget-readable-prompts.md).
+- [Region Stockholms intranät (utformat för texter på Region Stockholms intranät)](https://github.com/regionstockholm/textverktyget/blob/main/documentation/textverktyget-readable-prompts.md).
 
 ## Så fungerar verktyget
 
@@ -37,7 +40,7 @@ Promptarna går att läsa i sin helhet i [documentation/textverktyget-readable-p
    en AI-modell för bearbetning.
 
 Du kan själv välja vilken AI-modell du vill använda, även lokala modeller. Grundkonfigurationen
-använder Google Gemini 2.5 Flash. Vald modell kan ändras i adminpanelen.
+använder Google Gemini 4 Hydrogen. Vald modell kan ändras i adminpanelen.
 
 ## Innan du börjar
 
@@ -242,7 +245,7 @@ projektmappen:
 
 | Det du vill göra                   | Kommando                                    |
 | ---------------------------------- | ------------------------------------------- |
-| Starta igen                        | `docker compose up -d`                   |
+| Starta igen                        | `docker compose up -d`                      |
 | Stoppa                             | `docker compose down`                       |
 | Se status                          | `docker compose ps`                         |
 | Visa appens senaste loggar         | `docker compose logs --tail=100 app`        |
