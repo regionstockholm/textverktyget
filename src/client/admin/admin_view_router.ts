@@ -68,7 +68,7 @@ export function initAdminViewRouter(
       ordlista: "Hantera ord och uttryck som ska ersättas i texten.",
       users: "Hantera konton som har åtkomst till textverktyget.",
       "submission-log": "Hantera lagringstid och export av inskickade texter.",
-      backup: "Exportera inställningar eller återställ från en backup.",
+      backup: "Säkerhetskopiera inställningar eller läs in standardkonfigurationen eller en backup.",
     };
     const description = document.getElementById("admin-page-description");
     if (description) description.textContent = descriptions[viewName] || "Hantera inställningar för textverktyget.";

@@ -20,7 +20,7 @@ export interface DefaultPrompts {
   targetAudience: TargetAudienceDefaults;
   task: TaskDefaults;
 }
-let cachedPrompts: DefaultPrompts | null = null;
+let cached: { config: ReturnType<typeof getDefaultConfig>; prompts: DefaultPrompts } | undefined;
 
 function buildDefaultPrompts(): DefaultPrompts {
   const config = getDefaultConfig();
@@ -49,6 +49,7 @@ function buildDefaultPrompts(): DefaultPrompts {
 
   const generatedTaskKeys = buildUniqueTaskKeysFromLabels(
     config.settings.tasks.map((task) => task.label),
+    config.settings.tasks.map((task) => task.key),
   );
 
   config.settings.tasks.forEach((task, index) => {
@@ -88,10 +89,7 @@ function buildDefaultPrompts(): DefaultPrompts {
 }
 
 export function getDefaultPrompts(): DefaultPrompts {
-  if (cachedPrompts) {
-    return cachedPrompts;
-  }
-
-  cachedPrompts = buildDefaultPrompts();
-  return cachedPrompts;
+  const config = getDefaultConfig();
+  if (cached?.config !== config) cached = { config, prompts: buildDefaultPrompts() };
+  return cached.prompts;
 }

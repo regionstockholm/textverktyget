@@ -1,13 +1,21 @@
-import { adminRequestHeaders, handleAdminSessionExpiry, type AdminTokenProvider } from "./admin_api.js";
+import { adminRequestHeaders, handleAdminSessionExpiry, requestAdminApi, type AdminTokenProvider } from "./admin_api.js";
 
 export type AdminBackupImportResult = {
-  imported?: { prompts?: number; ordlista?: number };
+  imported: {
+    systemPrompts: number;
+    tasks: number;
+    targetAudiences: number;
+    targetAudienceCategories: number;
+    ordlista: number;
+    ordlistaPreserved: number;
+  };
   upgradedFrom?: number;
 };
 
 export type AdminBackupClient = {
   requestPayload(): Promise<unknown>;
-  postPayload(payload: unknown): Promise<AdminBackupImportResult>;
+  postPayload(payload: Record<string, unknown>): Promise<AdminBackupImportResult>;
+  importDefault(): Promise<AdminBackupImportResult>;
 };
 
 export async function requestAdminBackupPayload(
@@ -37,49 +45,6 @@ export async function requestAdminBackupPayload(
   return payload ?? {};
 }
 
-export async function postAdminBackupPayload(
-  token: string,
-  payload: unknown,
-): Promise<AdminBackupImportResult> {
-  const response = await fetch("/admin/backup", {
-    method: "POST",
-    headers: {
-      ...adminRequestHeaders(token),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-    credentials: "same-origin",
-  });
-  if (!token) handleAdminSessionExpiry(response);
-
-  const result = (await response.json().catch(() => null)) as
-    | { data?: AdminBackupImportResult }
-    | { error?: string; message?: string; validationErrors?: string[] }
-    | null;
-
-  if (!response.ok) {
-    const errorPayload = result as {
-      error?: string;
-      message?: string;
-      validationErrors?: string[];
-    } | null;
-    let message =
-      errorPayload?.error ||
-      errorPayload?.message ||
-      `Fel (${response.status})`;
-    if (errorPayload?.validationErrors?.length) {
-      message = `${message}: ${errorPayload.validationErrors[0]}`;
-    }
-    throw new Error(message);
-  }
-
-  const successPayload = result as {
-    data?: AdminBackupImportResult;
-  } | null;
-  return successPayload?.data ?? {};
-}
-
 export function createAdminBackupClient(
   getToken: AdminTokenProvider,
 ): AdminBackupClient {
@@ -87,8 +52,7 @@ export function createAdminBackupClient(
     requestPayload(): Promise<unknown> {
       return requestAdminBackupPayload(getToken());
     },
-    postPayload(payload: unknown): Promise<AdminBackupImportResult> {
-      return postAdminBackupPayload(getToken(), payload);
-    },
+    postPayload: payload => requestAdminApi(getToken(), "POST", "/admin/backup", payload),
+    importDefault: () => requestAdminApi(getToken(), "POST", "/admin/backup/default"),
   };
 }

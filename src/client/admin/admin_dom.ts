@@ -103,6 +103,7 @@ export type DomRefs = {
   backupDownloadButton: HTMLButtonElement;
   backupUploadInput: HTMLInputElement;
   backupImportButton: HTMLButtonElement;
+  backupDefaultButton: HTMLButtonElement;
   viewInputs: NodeListOf<HTMLAnchorElement>;
   views: NodeListOf<HTMLElement>;
 };
@@ -214,6 +215,7 @@ const elementIds: { [Key in keyof ElementRefs]: string } = {
   backupDownloadButton: "backup-download",
   backupUploadInput: "backup-upload",
   backupImportButton: "backup-import",
+  backupDefaultButton: "backup-default",
 };
 
 export function getRequiredElement<T extends HTMLElement>(

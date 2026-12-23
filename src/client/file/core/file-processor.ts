@@ -14,12 +14,10 @@ import { fileLimits } from "../../../config/shared-config.js";
 interface ServerResponseData {
   text?: string;
   textLength?: number;
-  extractionWarnings?: string[];
   data?: {
     text: string;
     originalLength?: number;
     textLength?: number;
-    extractionWarnings?: string[];
   };
   success?: boolean;
   [key: string]: any;
@@ -184,12 +182,6 @@ async function sendFileToServer(
   }
 
   const data = (await response.json()) as ServerResponseData;
-  const warnings = data.data?.extractionWarnings ?? data.extractionWarnings;
-  if (Array.isArray(warnings) && warnings.length > 0) {
-    if (!window.confirm(`${fileName}:\n${warnings.join("\n")}\n\nVill du fortsätta med den extraherade texten?`)) {
-      throw new Error("Bearbetningen avbröts eftersom dokumentets fullständighet behöver kontrolleras.");
-    }
-  }
   // Check for data.data for backward compatibility
   if (data.data && typeof data.data.text === "string") {
     return validateServerResponse(data.data);

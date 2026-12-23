@@ -302,6 +302,10 @@ function extractStoredCatalog(runtimeSettings: unknown): TargetAudienceCatalog {
   return sanitizeCatalog(runtimeSettings[TARGET_AUDIENCE_CATALOG_KEY]);
 }
 
+export function defaultAudienceLabel(runtimeSettings: unknown): string {
+  return normalizeCatalogForRuntime(extractStoredCatalog(runtimeSettings)).audiences[0]!.label;
+}
+
 function setStoredCatalog(
   runtimeSettings: Record<string, unknown>,
   catalog: TargetAudienceCatalog,

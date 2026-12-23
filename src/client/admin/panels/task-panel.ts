@@ -95,21 +95,15 @@ export function initTaskPanel(
       return;
     }
 
-    try {
-      setStatus("Hämtar uppgift...");
-      const data = await request<{ content?: string }>(
-        "GET",
-        `/admin/prompts/${encodeURIComponent(promptName)}`,
-      );
-      refs.taskPromptContent.value = data?.content || "";
-      state.lastTaskPrompt = promptName;
-      setStatus("Uppgift hämtad.");
-    } catch (error) {
-      state.lastTaskPrompt = "";
-      setStatus(
-        error instanceof Error ? error.message : "Kunde inte hämta uppgift.",
-      );
-    }
+    setStatus("Hämtar uppgift...");
+    refs.taskPromptContent.value = "";
+    const data = await request<{ content?: string }>(
+      "GET",
+      `/admin/prompts/${encodeURIComponent(promptName)}`,
+    );
+    refs.taskPromptContent.value = data?.content || "";
+    state.lastTaskPrompt = promptName;
+    setStatus("Uppgift hämtad.");
   };
 
   const saveTaskPrompt = async (): Promise<void> => {
@@ -208,7 +202,9 @@ export function initTaskPanel(
       state.lastTaskPrompt = "";
       syncTaskRewritePlanEnabled();
       syncTaskDefinitionForm();
-      loadTaskPrompt();
+      loadTaskPrompt().catch(error => {
+        setStatus(error instanceof Error ? error.message : "Kunde inte hämta uppgift.");
+      });
     });
     refs.taskDefCreateButton.addEventListener("click", () => {
       createTask();

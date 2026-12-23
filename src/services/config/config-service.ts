@@ -12,6 +12,7 @@ import { getRewritePlanPrompt } from "../../prompts/rewrite-plan-prompt.js";
 import { getTextQualityPrompt } from "../../prompts/quality-evaluation-prompt.js";
 import { getWordListUsagePrompt } from "../../prompts/word-list-usage-prompt.js";
 import { buildUniqueTaskKeysFromLabels } from "../tasks/task-catalog-service.js";
+import { defaultAudienceLabel } from "../target-audiences/target-audience-catalog-service.js";
 import {
   decryptSecretValue,
   maskSecretValue,
@@ -89,6 +90,7 @@ function getDefaultRewritePlanTasksFromConfig(): RewritePlanTaskSettings {
   );
   const generatedTaskKeys = buildUniqueTaskKeysFromLabels(
     sortedTasks.map((task) => task.label),
+    sortedTasks.map((task) => task.key),
   );
 
   const settings: RewritePlanTaskSettings = {};
@@ -100,11 +102,6 @@ function getDefaultRewritePlanTasksFromConfig(): RewritePlanTaskSettings {
   });
 
   return settings;
-}
-
-function getDefaultTargetAudienceLabel(): string {
-  const defaultConfig = getDefaultConfig();
-  return defaultConfig.settings.targetAudiences[0]?.label ?? "Allman malgrupp";
 }
 
 function resolveRewritePlanTasks(value: unknown): RewritePlanTaskSettings {
@@ -158,6 +155,7 @@ interface CacheEntry<T> {
 }
 
 export class ConfigService {
+  private revision = 0;
   private readonly cacheTtlMs: number;
   private promptCache: CacheEntry<Map<string, string>> | null = null;
   private providerCache = new Map<ProviderId, CacheEntry<GeminiProviderConfig>>();
@@ -169,14 +167,16 @@ export class ConfigService {
   }
 
   refresh(): void {
+    // Reads started before a committed import must not repopulate the old cache.
+    this.revision++;
     this.promptCache = null;
     this.providerCache.clear();
     this.secretsCache = null;
     this.globalConfigCache = null;
   }
 
-  getDefaultTargetAudienceLabel(): string {
-    return getDefaultTargetAudienceLabel();
+  async getDefaultTargetAudienceLabel(): Promise<string> {
+    return defaultAudienceLabel(await this.getRuntimeSettings());
   }
 
   private isCacheValid<T>(entry: CacheEntry<T> | null): entry is CacheEntry<T> {
@@ -189,6 +189,7 @@ export class ConfigService {
     }
 
     const prisma = getPrismaClient();
+    const revision = this.revision;
     const activePrompts = await prisma.promptTemplate.findMany({
       where: { isActive: true },
     });
@@ -198,6 +199,7 @@ export class ConfigService {
       promptMap.set(prompt.name, prompt.content);
     }
 
+    if (revision !== this.revision) return this.loadActivePrompts();
     this.promptCache = {
       value: promptMap,
       expiresAt: Date.now() + this.cacheTtlMs,
@@ -221,7 +223,7 @@ export class ConfigService {
         return overrides.get("senderIntent") || getSenderIntentPrompt;
       case "targetAudience":
         const audience =
-          params.targetAudience || getDefaultTargetAudienceLabel();
+          params.targetAudience || await this.getDefaultTargetAudienceLabel();
         const audienceKey = `targetAudience:${audience}`;
         const prompt =
           overrides.get(audienceKey) ||
@@ -277,11 +279,7 @@ export class ConfigService {
       importantRules:
         overrides.get("importantRules") || getImportantRulesPrompt,
       senderIntent: overrides.get("senderIntent") || getSenderIntentPrompt,
-      targetAudience: withHeading(
-        overrides.get("targetAudience") ||
-          getTargetAudiencePrompt(getDefaultTargetAudienceLabel()),
-        TARGET_AUDIENCE_HEADING,
-      ),
+      targetAudience: await this.getPrompt("targetAudience"),
       task: withHeading(overrides.get("task") || getTaskPrompt(), TASK_HEADING),
       rewritePlan: overrides.get("rewritePlan") || getRewritePlanPrompt,
       qualityEvaluation:
@@ -325,6 +323,7 @@ export class ConfigService {
       updatedBy: string | null;
     };
 
+    const revision = this.revision;
     const storedConfig = (await prisma.globalConfig.findUnique({
       where: { configKey: GLOBAL_CONFIG_KEY },
     })) as StoredGlobalConfig | null;
@@ -364,6 +363,7 @@ export class ConfigService {
           runtimeSettings: defaultRuntimeSettings,
         };
 
+    if (revision !== this.revision) return this.loadGlobalConfig();
     this.globalConfigCache = {
       value: config,
       expiresAt: Date.now() + this.cacheTtlMs,
@@ -422,6 +422,7 @@ export class ConfigService {
       backgroundModel?: string | null;
       updatedAt: Date;
     };
+    const revision = this.revision;
     const storedConfig = (await prisma.providerConfig.findUnique({
       where: { provider },
     })) as StoredProviderConfig | null;
@@ -455,6 +456,7 @@ export class ConfigService {
           backgroundModel: defaultGeminiConfig.backgroundModel,
         };
 
+    if (revision !== this.revision) return this.getProviderConfig(provider);
     this.providerCache.set(provider, {
       value: mergedConfig,
       expiresAt: Date.now() + this.cacheTtlMs,

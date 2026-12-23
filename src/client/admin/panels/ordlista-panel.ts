@@ -28,7 +28,7 @@ type OrdlistaPanelOptions = {
 };
 
 export type OrdlistaPanel = {
-  load(): Promise<void>;
+  load(): Promise<boolean>;
 };
 
 export function initOrdlistaPanel({
@@ -59,16 +59,18 @@ export function initOrdlistaPanel({
     return typeof result?.deletedCount === "number" ? result.deletedCount : 0;
   };
 
-  const loadOrdlista = async (): Promise<void> => {
+  const loadOrdlista = async (): Promise<boolean> => {
     try {
       setStatus("Hämtar ordlista...");
       const entries = await listOrdlistaEntries();
       renderOrdlista(entries || []);
       setStatus("Ordlista hämtad.");
+      return true;
     } catch (error) {
       setStatus(
         error instanceof Error ? error.message : "Kunde inte hämta ordlista.",
       );
+      return false;
     }
   };
 

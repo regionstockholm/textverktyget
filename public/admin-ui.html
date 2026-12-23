@@ -1238,8 +1238,21 @@
               </div>
 
               <div class="flex flex-column gap-3">
-                <h3>Ladda in inställningar</h3>
-                <p class="admin-warning">Import ersätter befintliga inställningar. Ladda ner en aktuell backup innan du fortsätter.</p>
+                <p class="admin-warning" id="backup-warning">Import ersätter inställningar, promptar, uppgifter och målgrupper. Din ordlista ersätts bara om filen innehåller ord. Ladda ner en aktuell backup innan du fortsätter.</p>
+                <h3>Standardkonfiguration</h3>
+                <p>Läs in standardinställningarna som följer med den installerade versionen av Textverktyg.</p>
+                <button
+                  type="button"
+                  id="backup-default"
+                  aria-describedby="backup-warning"
+                  class="flex flex-row flex-justify-content-center flex-align-items-center text-base filled-white outline-blue large-button"
+                >
+                  Ladda in standardkonfiguration
+                </button>
+              </div>
+
+              <div class="flex flex-column gap-3">
+                <h3>Ladda in inställningar från fil</h3>
                 <label class="admin-label" for="backup-upload">
                   Välj fil att ladda in (JSON)
                 </label>
@@ -1251,6 +1264,7 @@
                 />
                 <button
                   id="backup-import"
+                  aria-describedby="backup-warning"
                   class="flex flex-row flex-justify-content-center flex-align-items-center text-base filled-white outline-blue large-button"
                 >
                   Ladda in backup-fil

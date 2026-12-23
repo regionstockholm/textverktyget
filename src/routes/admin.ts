@@ -18,6 +18,8 @@ import configService, {
   type PromptName,
 } from "../services/config/config-service.js";
 import { getPrismaClient } from "../config/database/prisma-client.js";
+import { cacheDefaultConfig, readDefaultConfig } from "../config/default-config-loader.js";
+import { importBackupPayload } from "../services/config/config-import-service.js";
 import {
   AI_PROVIDERS,
   type AIProvider,
@@ -47,7 +49,7 @@ import {
 import { registerAdminOrdlistaRoutes } from "./admin/ordlista-routes.js";
 import { registerAdminRuntimeReadRoutes } from "./admin/runtime-routes.js";
 import { registerAdminAiRoutes } from "./admin/ai-routes.js";
-import { normalizeProviderId, assertProviderConfigured, validateLlmSettings } from "../config/ai/provider-registry.js";
+import { normalizeProviderId, assertProviderConfigured } from "../config/ai/provider-registry.js";
 import { requireModelDefinition } from "../config/ai/catalog/index.js";
 import { registerAdminUserRoutes } from "./admin/users-routes.js";
 import { registerUserBackupRoutes } from "./admin/user-backup-routes.js";
@@ -339,6 +341,7 @@ async function buildBackupPayload(): Promise<BackupPayload> {
 
   const tasks = await Promise.all(
     taskDefinitions.map(async (task) => ({
+      key: task.key,
       label: task.label,
       description: task.description,
       enabled: task.enabled,
@@ -388,217 +391,6 @@ async function buildBackupPayload(): Promise<BackupPayload> {
         toWord: entry.toWord,
       })),
     },
-  };
-}
-
-async function importBackupPayload(
-  payload: BackupPayload,
-  actor: string,
-): Promise<{ prompts: number; tasks: number; ordlista: number }> {
-  assertProviderConfigured(normalizeProviderId(payload.settings.global.provider));
-  const systemPromptEntries = payload.settings.systemPrompts;
-  const targetAudienceCategoryEntries =
-    payload.settings.targetAudienceCategories;
-  const targetAudienceEntries = payload.settings.targetAudiences;
-  const ordlistaEntries = payload.settings.ordlista;
-  const taskEntries = payload.settings.tasks;
-  const geminiModel = payload.settings.providers.gemini.model;
-  const runtimeSettings =
-    payload.settings.global.runtimeSettings ?? ({} as Record<string, unknown>);
-  let importedPromptCount = 0;
-
-  await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    await tx.$executeRaw`LOCK TABLE prompt_templates IN SHARE ROW EXCLUSIVE MODE`;
-    await tx.globalConfig.upsert({
-      where: { configKey: GLOBAL_CONFIG_KEY },
-      create: {
-        configKey: GLOBAL_CONFIG_KEY,
-        provider: payload.settings.global.provider,
-        retryCount: payload.settings.global.retryCount,
-        rewritePlanTasks: {},
-        runtimeSettings: toInputJsonValue(runtimeSettings),
-        updatedBy: actor,
-      },
-      update: {
-        provider: payload.settings.global.provider,
-        retryCount: payload.settings.global.retryCount,
-        rewritePlanTasks: {},
-        runtimeSettings: toInputJsonValue(runtimeSettings),
-        updatedBy: actor,
-      },
-    });
-
-    const createProviderData = {
-      modelProfile: payload.settings.providers.gemini.modelProfile,
-      contextWindow: payload.settings.providers.gemini.contextWindow,
-      taskModel: payload.settings.providers.gemini.taskModel,
-      backgroundModel: payload.settings.providers.gemini.backgroundModel,
-      provider: "gemini",
-      model: geminiModel,
-      temperature: payload.settings.providers.gemini.temperature,
-      maxOutputTokens: payload.settings.providers.gemini.maxOutputTokens,
-      useWebSearch: payload.settings.providers.gemini.useWebSearch,
-      useThinking: payload.settings.providers.gemini.useThinking,
-    } as Prisma.ProviderConfigUncheckedCreateInput;
-
-    const updateProviderData = {
-      modelProfile: payload.settings.providers.gemini.modelProfile ?? null,
-      contextWindow: payload.settings.providers.gemini.contextWindow ?? null,
-      taskModel: payload.settings.providers.gemini.taskModel ?? null,
-      backgroundModel: payload.settings.providers.gemini.backgroundModel ?? null,
-      model: geminiModel,
-      temperature: payload.settings.providers.gemini.temperature,
-      maxOutputTokens: payload.settings.providers.gemini.maxOutputTokens,
-      useWebSearch: payload.settings.providers.gemini.useWebSearch,
-      useThinking: payload.settings.providers.gemini.useThinking,
-    } as Prisma.ProviderConfigUncheckedUpdateInput;
-
-    await tx.providerConfig.upsert({
-      where: { provider: "gemini" },
-      create: createProviderData,
-      update: updateProviderData,
-    });
-    for (const [provider, input] of Object.entries(payload.settings.providers)) {
-      if (provider === "gemini") continue;
-      const id = normalizeProviderId(provider);
-      const settings = validateLlmSettings(id, input, { allowInactive: true });
-      await tx.providerConfig.upsert({ where: { provider: id }, create: { provider: id, ...settings }, update: settings });
-    }
-
-    await tx.taskDefinition.deleteMany();
-    const createdTaskRecords: Array<{
-      key: string;
-      rewritePlanEnabled: boolean;
-      promptContent: string;
-    }> = [];
-    for (const task of [...taskEntries].sort(
-      (a, b) => a.sortOrder - b.sortOrder,
-    )) {
-      const created = await createTaskDefinition(
-        {
-          label: task.label,
-          description: task.description,
-          enabled: task.enabled,
-          sortOrder: task.sortOrder,
-          settings: {
-            targetAudienceEnabled: task.targetAudienceEnabled,
-            rewritePlanEnabled: task.rewritePlanEnabled,
-            reasoningEnabled: task.reasoningEnabled,
-            webSearchMode: task.webSearchMode,
-          },
-        },
-        tx,
-      );
-
-      createdTaskRecords.push({
-        key: created.key,
-        rewritePlanEnabled: task.rewritePlanEnabled,
-        promptContent: task.prompt.content,
-      });
-    }
-
-    const rewritePlanTasks = Object.fromEntries(
-      createdTaskRecords.map((task) => [task.key, task.rewritePlanEnabled]),
-    );
-
-    await tx.globalConfig.update({
-      where: { configKey: GLOBAL_CONFIG_KEY },
-      data: {
-        rewritePlanTasks,
-        updatedBy: actor,
-      },
-    });
-
-    const promptEntries = [
-      ...systemPromptEntries,
-      ...targetAudienceEntries.map((entry) => ({
-        name: `${TARGET_AUDIENCE_PREFIX}${entry.label}`,
-        content: entry.prompt.content,
-      })),
-      ...createdTaskRecords.map((task) => ({
-        name: `${TASK_PROMPT_PREFIX}${task.key}`,
-        content: task.promptContent,
-      })),
-    ];
-    importedPromptCount = promptEntries.length;
-    const promptNames = promptEntries.map((entry) => entry.name);
-
-    await tx.promptTemplate.updateMany({
-      where: {
-        isActive: true,
-        name: promptNames.length > 0 ? { notIn: promptNames } : undefined,
-      },
-      data: { isActive: false },
-    });
-
-    for (const prompt of promptEntries) {
-      const latestPrompt = await tx.promptTemplate.findFirst({
-        where: { name: prompt.name },
-        orderBy: { version: "desc" },
-      });
-
-      const nextVersion = latestPrompt ? latestPrompt.version + 1 : 1;
-
-      await tx.promptTemplate.updateMany({
-        where: { name: prompt.name, isActive: true },
-        data: { isActive: false },
-      });
-
-      await tx.promptTemplate.create({
-        data: {
-          name: prompt.name,
-          content: prompt.content,
-          version: nextVersion,
-          isActive: true,
-          updatedBy: actor,
-        },
-      });
-    }
-
-    await tx.ordlistaEntry.deleteMany();
-    if (ordlistaEntries.length > 0) {
-      await tx.ordlistaEntry.createMany({
-        data: ordlistaEntries.map((entry) => ({
-          fromWord: entry.fromWord,
-          toWord: entry.toWord,
-          updatedBy: actor,
-        })),
-      });
-    }
-
-    await saveTargetAudienceCatalog(
-      {
-        categories: targetAudienceCategoryEntries,
-        audiences: targetAudienceEntries.map((entry) => ({
-          label: entry.label,
-          category: entry.category,
-          sortOrder: entry.sortOrder,
-        })),
-      },
-      actor,
-      tx,
-    );
-
-    await logAudit(tx, "backup.import", actor, "backup", payload.exportedAt, {
-      prompts: promptEntries.length,
-      tasks: taskEntries.length,
-      ordlista: ordlistaEntries.length,
-      targetAudienceCategories: targetAudienceCategoryEntries.length,
-      targetAudiences: targetAudienceEntries.length,
-      provider: payload.settings.global.provider,
-      retryCount: payload.settings.global.retryCount,
-      rewritePlanTasks,
-      runtimeSettings: toInputJsonValue(runtimeSettings),
-      geminiModel,
-      useWebSearch: payload.settings.providers.gemini.useWebSearch,
-      useThinking: payload.settings.providers.gemini.useThinking,
-    });
-  });
-
-  return {
-    prompts: importedPromptCount,
-    tasks: taskEntries.length,
-    ordlista: ordlistaEntries.length,
   };
 }
 
@@ -989,26 +781,36 @@ router.get("/backup", async (_req: Request, res: Response): Promise<void> => {
   }
 });
 
-router.post("/backup", async (req: Request, res: Response): Promise<void> => {
-  const result = validateBackupPayload(req.body);
+async function importConfig(req: Request, res: Response, source: "file" | "default"): Promise<void> {
+  let input: unknown = req.body;
+  if (source === "default") {
+    try {
+      input = readDefaultConfig();
+    } catch (error) {
+      if (error instanceof SyntaxError) sendError(res, 400, "Standardkonfigurationen innehåller ogiltig JSON.");
+      else sendError(res, 500, "Kunde inte läsa standardkonfigurationen.");
+      return;
+    }
+  }
+  const result = validateBackupPayload(input, { requireConfiguredProviders: true });
   if (!result.ok) {
     sendValidationError(res, result.errors);
     return;
   }
 
   const payload = result.payload;
-  try { assertProviderConfigured(normalizeProviderId(payload.settings.global.provider)); }
-  catch (error) { sendError(res, 400, error instanceof Error ? error.message : "Provider is not configured"); return; }
-  const actor = getActor(req);
-
   try {
-    const imported = await importBackupPayload(payload, actor);
+    const imported = await importBackupPayload(payload, getActor(req), source);
+    if (source === "default") cacheDefaultConfig(payload);
     configService.refresh();
     sendSuccess(res, { imported, upgradedFrom: result.upgradedFrom });
   } catch (error) {
-    sendError(res, 500, "Failed to import backup");
+    sendError(res, 500, "Kunde inte importera konfigurationen. Inga inställningar ändrades.");
   }
-});
+}
+
+router.post("/backup", (req, res) => importConfig(req, res, "file"));
+router.post("/backup/default", (req, res) => importConfig(req, res, "default"));
 
 router.get(
   "/prompts/:name",

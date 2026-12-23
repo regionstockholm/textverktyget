@@ -21,9 +21,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.env.DATABASE_URL = requireTestDatabase(process.env);
     process.env.RUN_USER_BACKUP_INTEGRATION_TESTS = "true";
     process.env.RUN_SUBMISSION_LOG_INTEGRATION_TESTS = "true";
+    process.env.RUN_CONFIG_IMPORT_TESTS = "true";
     for (const [command, ...args] of [
       ["node_modules/.bin/prisma", "migrate", "deploy"],
-      ["node", "--import", "./dist/tests/helpers/cleanup.js", "--test", "--test-concurrency=1", "dist/tests/**/*.test.js"],
+      ["node", "--test", "--test-concurrency=1", "dist/tests/**/*.test.js"],
     ]) {
       const result = spawnSync(command, args, { stdio: "inherit", env: process.env });
       if (result.error) throw result.error;

@@ -12,7 +12,6 @@ import { config } from "../config/app-config.js";
 import { logger } from "../utils/logger.js";
 import configService from "../services/config/config-service.js";
 import { readRuntimeInteger } from "../utils/runtime-number.js";
-import { getFileExtension } from "../utils/file/file-type-policy.js";
 
 const router = express.Router();
 const DEFAULT_UPLOAD_MAX_FILE_SIZE_MB = config.security.maxFileSizeMB;
@@ -151,7 +150,6 @@ router.post(
         textLength: extractedText.length,
         originalLength: fileBuffer.length,
         processingTime,
-        extractionWarnings: getFileExtension(fileName) === "txt" ? [] : ["Endast maskinläsbar dokumenttext har extraherats. Text i bilder, skannade sidor, inbäddningar och vissa dokumentdelar kan saknas. Kontrollera hela underlaget; bildtext behöver OCR före bearbetning."],
       };
 
       logger.info("upload.process.completed", {

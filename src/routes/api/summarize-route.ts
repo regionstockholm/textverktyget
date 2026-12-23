@@ -232,7 +232,7 @@ export async function handleSummarizeRequest(
         return;
       }
 
-      const defaultTargetAudience = configService.getDefaultTargetAudienceLabel();
+      const defaultTargetAudience = await configService.getDefaultTargetAudienceLabel();
       let resolvedTargetAudience =
         typeof targetAudience === "string" && targetAudience.trim().length > 0
           ? targetAudience

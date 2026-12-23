@@ -386,8 +386,25 @@ Hämta den nya koden. Bevara `.env`, egna filer och samma Compose-projektnamn s�
 att rätt datavolymer används. Bygg och starta sedan:
 
 ```sh
-docker compose up -d --build
+sh scripts/docker-up.sh
 ```
+
+Vid första starten läses standardkonfigurationen in automatiskt. Vid uppdatering
+behålls dina sparade inställningar. Vill du använda den nya versionens
+`config/default-config.json` väljer du **Admin → Backup → Ladda in
+standardkonfiguration** och bekräftar. Om `DEFAULT_CONFIG_JSON_PATH` är satt
+används den filen i stället. Du kan också välja en egen JSON-fil under
+**Ladda in inställningar från fil**.
+
+Båda valen ersätter AI- och driftinställningar, promptar, uppgifter och målgrupper.
+Om filens ordlista innehåller ord ersätter den hela din ordlista. Är den tom
+behåller du din befintliga ordlista, även när du återställer en backup. För att
+tömma listan väljer du **Admin → Ordlista → Rensa ordlista**.
+
+Konton, API-nycklar, loggar och tidigare promptversioner bevaras.
+Ändringarna gäller direkt för nya
+anrop. Ladda om öppna användarsidor för att se de nya valen. Ångra genom att
+läsa in säkerhetskopian du laddade ner före importen.
 
 Databasmigrationer körs automatiskt. En omstart med `docker compose restart`
 läser inte in ändrade miljövariabler. Byt inte databaslösenord eller

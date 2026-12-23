@@ -151,13 +151,14 @@ export function buildTaskKeyBaseFromLabel(label: string): string {
     return "task";
   }
 
-  return normalized.slice(0, TASK_KEY_MAX_LENGTH);
+  return normalized.slice(0, TASK_KEY_MAX_LENGTH).replace(/-+$/, "");
 }
 
-export function buildUniqueTaskKeysFromLabels(labels: string[]): string[] {
-  const used = new Set<string>();
+export function buildUniqueTaskKeysFromLabels(labels: string[], preferred: (string | undefined)[] = []): string[] {
+  const used = new Set(preferred);
 
-  return labels.map((label) => {
+  return labels.map((label, index) => {
+    if (preferred[index]) return preferred[index];
     const baseKey = buildTaskKeyBaseFromLabel(label);
     let candidate = baseKey;
     let suffix = 2;

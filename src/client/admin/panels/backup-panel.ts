@@ -5,13 +5,14 @@ type BackupPanelRefs = {
   backupDownloadButton: HTMLButtonElement;
   backupUploadInput: HTMLInputElement;
   backupImportButton: HTMLButtonElement;
+  backupDefaultButton: HTMLButtonElement;
 };
 
 type BackupPanelOptions = {
   refs: BackupPanelRefs;
   backupClient: AdminBackupClient;
   feedback: AdminFeedback;
-  onImported(): void | Promise<void>;
+  onImported(): Promise<boolean>;
 };
 
 function formatBackupFilename(): string {
@@ -22,7 +23,7 @@ function formatBackupFilename(): string {
   return `${yyyy}-${mm}-${dd}-textverktyg.json`;
 }
 
-async function readBackupFile(input: HTMLInputElement): Promise<unknown> {
+async function readBackupFile(input: HTMLInputElement): Promise<Record<string, unknown>> {
   const file = input.files?.[0];
   if (!file) {
     throw new Error("Välj en JSON-fil.");
@@ -49,7 +50,7 @@ async function readBackupFile(input: HTMLInputElement): Promise<unknown> {
     throw new Error("Backup-filen saknar obligatoriska fält.");
   }
 
-  return parsed;
+  return record;
 }
 
 export function initBackupPanel({
@@ -85,27 +86,49 @@ export function initBackupPanel({
     }
   };
 
-  const importBackup = async (): Promise<void> => {
+  const importBackup = async (source: "default" | "file"): Promise<void> => {
+    const useDefault = source === "default";
+    const button = useDefault ? refs.backupDefaultButton : refs.backupImportButton;
+    if (button.disabled) return;
+    refs.backupDefaultButton.disabled = refs.backupImportButton.disabled = true;
     try {
-      setStatus("Importerar backup...");
-      const payload = await readBackupFile(refs.backupUploadInput);
-      const result = await backupClient.postPayload(payload);
-      const promptCount = result.imported?.prompts ?? 0;
-      const ordlistaCount = result.imported?.ordlista ?? 0;
+      const file = useDefault ? null : await readBackupFile(refs.backupUploadInput);
+      const name = useDefault ? "standardkonfigurationen" : "den valda backupfilen";
+      if (!window.confirm(
+        `Vill du läsa in ${name}?\n\n` +
+        "Detta ersätter AI- och driftinställningar, promptar, uppgifter och målgrupper. " +
+        "Din ordlista ersätts bara om filen innehåller ord.\n\nKonton, loggar och API-nycklar påverkas inte.",
+      )) return;
+      setStatus("Importerar konfiguration...");
+      const result = file ? await backupClient.postPayload(file) : await backupClient.importDefault();
       refs.backupUploadInput.value = "";
-      if (promptCount > 0 || ordlistaCount > 0) {
-        await onImported();
+      if (!await onImported().catch(() => false)) {
+        setStatus("Importen är klar, men adminpanelen kunde inte uppdateras helt. Ladda om sidan.");
+        showButtonHint(button, "Ladda om sidan.", "error");
+        return;
       }
-      setStatus(result.upgradedFrom === 4
-        ? "Äldre säkerhetskopia uppgraderad. Tänkande har aktiverats för importerade uppgifter och kan ändras under Uppgifter."
-        : "Backup importerad.");
+      const counts = result.imported;
+      const ordlista = counts.ordlistaPreserved > 0
+        ? `Befintlig ordlista bevarades (${counts.ordlistaPreserved} ord).`
+        : `Importerade ordlisteposter: ${counts.ordlista}.`;
+      const title = useDefault ? "Standardkonfigurationen har lästs in." : "Backup importerad.";
+      const upgrade = result.upgradedFrom === 4
+        ? " Äldre säkerhetskopia uppgraderad. Tänkande har aktiverats för importerade uppgifter och kan ändras under Uppgifter."
+        : "";
+      setStatus(
+        `${title} Systempromptar: ${counts.systemPrompts}, uppgifter: ${counts.tasks}, ` +
+        `målgrupper: ${counts.targetAudiences}, kategorier: ${counts.targetAudienceCategories}. ` +
+        `${ordlista}${upgrade}`,
+      );
       showHint("Import klar.", "success");
-      showButtonHint(refs.backupImportButton, "Import klar.", "success");
+      showButtonHint(button, "Import klar.", "success");
     } catch (error) {
       setStatus(
         error instanceof Error ? error.message : "Kunde inte importera backup.",
       );
-      showButtonHint(refs.backupImportButton, "Fel.", "error");
+      showButtonHint(button, "Fel.", "error");
+    } finally {
+      refs.backupDefaultButton.disabled = refs.backupImportButton.disabled = false;
     }
   };
 
@@ -113,7 +136,6 @@ export function initBackupPanel({
     downloadBackup();
   });
 
-  refs.backupImportButton.addEventListener("click", () => {
-    importBackup();
-  });
+  refs.backupImportButton.addEventListener("click", () => importBackup("file"));
+  refs.backupDefaultButton.addEventListener("click", () => importBackup("default"));
 }

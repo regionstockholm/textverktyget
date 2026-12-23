@@ -1,6 +1,6 @@
 import { createAdminApiClient } from "./admin_api.js";
 import { createAdminBackupClient } from "./admin_backup.js";
-import { initAdminConfigLoader, type AdminConfigLoader } from "./admin_config_loader.js";
+import { initAdminConfigLoader } from "./admin_config_loader.js";
 import type { AdminContext } from "./admin_context.js";
 import { initRefs } from "./admin_dom.js";
 import { createAdminFeedback } from "./admin_feedback.js";
@@ -54,25 +54,19 @@ function initAdminUI(): void {
     feedback,
   });
 
-  let configLoader: AdminConfigLoader | null = null;
+  const configLoader = initAdminConfigLoader(context, { prompts, runtime, targetAudiences, tasks, ai });
   initBackupPanel({
     refs,
     backupClient,
     feedback,
     onImported: async () => {
-      await Promise.all([configLoader?.load(), ordlista.load()]);
+      const loaded = await Promise.all([configLoader.load(), ordlista.load()]);
+      return loaded.every(Boolean);
     },
   });
 
-  configLoader = initAdminConfigLoader(context, {
-    prompts,
-    runtime,
-    targetAudiences,
-    tasks,
-    ai,
-  });
   refs.checkButton.addEventListener("click", () => {
-    configLoader?.load();
+    configLoader.load();
   });
   const viewRouter = initAdminViewRouter(refs, {
     onTargetAudiences: () => targetAudiences.loadSelectedPrompt(),

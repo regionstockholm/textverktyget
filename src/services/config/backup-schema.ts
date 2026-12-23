@@ -1,6 +1,10 @@
-import { AI_PROVIDERS, type AIProvider } from "../../config/ai/ai-config.js";
-import { normalizeProviderId, validateLlmSettings, type LlmSettings } from "../../config/ai/provider-registry.js";
+import type { AIProvider } from "../../config/ai/ai-config.js";
+import {
+  assertProviderConfigured, defaultProviderSettings, normalizeProviderId, validateLlmSettings,
+  type LlmSettings, type ProviderId,
+} from "../../config/ai/provider-registry.js";
 import { TASK_WEB_SEARCH_MODES, type TaskWebSearchMode } from "../../config/tasks/task-contract.js";
+import { validateTaskKey } from "../tasks/task-catalog-service.js";
 
 export const BACKUP_SCHEMA_VERSION = 7 as const;
 export const BACKUP_APP_ID = "textverktyg" as const;
@@ -25,6 +29,7 @@ export type BackupTargetAudience = {
 };
 
 export type BackupTaskDefinition = {
+  key?: string;
   label: string;
   description?: string | null;
   enabled: boolean;
@@ -53,20 +58,7 @@ export type BackupPayload = {
       retryCount: number;
       runtimeSettings?: Record<string, unknown>;
     };
-    providers: {
-      [provider: string]: LlmSettings;
-      gemini: {
-        modelProfile?: string | null;
-        contextWindow?: number;
-        taskModel?: string | null;
-        backgroundModel?: string | null;
-        model: string;
-        temperature: number;
-        maxOutputTokens: number;
-        useWebSearch: boolean;
-        useThinking: boolean;
-      };
-    };
+    providers: Record<string, LlmSettings> & { gemini: LlmSettings };
     systemPrompts: BackupSystemPrompt[];
     targetAudienceCategories: BackupTargetAudienceCategory[];
     targetAudiences: BackupTargetAudience[];
@@ -149,6 +141,9 @@ function validateSystemPrompts(value: unknown, errors: string[]): void {
     if (!isNonEmptyString(entry.content)) {
       errors.push(`settings.systemPrompts[${index}].content must be a string.`);
     }
+    if (entry.name !== entry.name.trim() || /^(task|targetAudience):/.test(entry.name) || entry.name === "task") {
+      errors.push(`settings.systemPrompts[${index}].name is invalid or reserved.`);
+    }
     if (seen.has(entry.name)) {
       errors.push(`settings.systemPrompts[${index}].name is duplicated.`);
     }
@@ -167,8 +162,8 @@ function validateSystemPrompts(value: unknown, errors: string[]): void {
 
 function validateTargetAudienceCategories(value: unknown, errors: string[]): Set<string> {
   const names = new Set<string>();
-  if (!Array.isArray(value)) {
-    errors.push("settings.targetAudienceCategories must be an array.");
+  if (!Array.isArray(value) || !value.length) {
+    errors.push("settings.targetAudienceCategories must include at least one category.");
     return names;
   }
 
@@ -178,7 +173,7 @@ function validateTargetAudienceCategories(value: unknown, errors: string[]): Set
       errors.push(`settings.targetAudienceCategories[${index}] must be an object.`);
       return;
     }
-    if (!isNonEmptyString(entry.name)) {
+    if (!isNonEmptyString(entry.name) || entry.name !== entry.name.trim()) {
       errors.push(`settings.targetAudienceCategories[${index}].name must be a string.`);
       return;
     }
@@ -208,8 +203,8 @@ function validateTargetAudiences(
   categoryNames: Set<string>,
   errors: string[],
 ): void {
-  if (!Array.isArray(value)) {
-    errors.push("settings.targetAudiences must be an array.");
+  if (!Array.isArray(value) || !value.length) {
+    errors.push("settings.targetAudiences must include at least one audience.");
     return;
   }
 
@@ -222,7 +217,7 @@ function validateTargetAudiences(
       return;
     }
 
-    if (!isNonEmptyString(entry.label)) {
+    if (!isNonEmptyString(entry.label) || entry.label !== entry.label.trim()) {
       errors.push(`settings.targetAudiences[${index}].label must be a string.`);
       return;
     }
@@ -277,6 +272,7 @@ function validateTasks(value: unknown, errors: string[]): void {
   }
 
   const labels = new Set<string>();
+  const keys = new Set<string>();
   const sortOrders = new Set<number>();
   value.forEach((entry, index) => {
     if (!isRecord(entry)) {
@@ -284,8 +280,15 @@ function validateTasks(value: unknown, errors: string[]): void {
       return;
     }
 
-    if (!isNonEmptyString(entry.label)) {
-      errors.push(`settings.tasks[${index}].label must be a string.`);
+    if (entry.key !== undefined) {
+      const { valid, key } = validateTaskKey(entry.key);
+      if (!valid || key !== entry.key || keys.has(key)) {
+        errors.push(`settings.tasks[${index}].key is invalid or duplicated.`);
+      }
+      keys.add(key);
+    }
+    if (!isNonEmptyString(entry.label) || entry.label !== entry.label.trim() || entry.label.length > 120) {
+      errors.push(`settings.tasks[${index}].label must be 1-120 characters without surrounding spaces.`);
       return;
     }
     if (labels.has(entry.label)) {
@@ -293,8 +296,8 @@ function validateTasks(value: unknown, errors: string[]): void {
     }
     labels.add(entry.label);
 
-    if (entry.description !== undefined && entry.description !== null && typeof entry.description !== "string") {
-      errors.push(`settings.tasks[${index}].description must be a string or null.`);
+    if (entry.description != null && (typeof entry.description !== "string" || entry.description.length > 500)) {
+      errors.push(`settings.tasks[${index}].description must be a string of at most 500 characters or null.`);
     }
     if (typeof entry.enabled !== "boolean") {
       errors.push(`settings.tasks[${index}].enabled must be boolean.`);
@@ -356,7 +359,43 @@ function validateOrdlista(value: unknown, errors: string[]): void {
   });
 }
 
-export function validateBackupPayload(value: unknown): BackupValidationResult {
+function validateRuntimeSettings(runtime: Record<string, unknown>, errors: string[]): void {
+  const ranges: Record<string, Record<string, [number, number]>> = {
+    retry: { providerMaxRetries: [0, 20], qualityMaxAttempts: [1, 10] },
+    repair: { budget: [1, 10], minSubscore: [1, 10] },
+    globalRateLimit: { windowMs: [1000, 3600000], max: [1, 1000] },
+    apiRateLimit: { windowMs: [1000, 3600000], standard: [1, 10000], quality: [1, 10000], summarize: [1, 10000], fileUpload: [1, 10000] },
+    summarizeQueue: { maxConcurrentJobs: [1, 200], maxQueueSize: [1, 5000], maxWaitMs: [1000, 300000], retryAfterSeconds: [1, 300] },
+    stageConcurrency: { analysis: [1, 200], rewrite: [1, 200], critic: [1, 200] },
+    upload: { maxFileSizeMB: [1, 100] },
+    autoProfile: { evaluateEverySeconds: [5, 300], windowSeconds: [10, 900], minDwellSeconds: [0, 3600], cooldownSeconds: [0, 3600] },
+  };
+  for (const [section, fields] of Object.entries(ranges)) {
+    const values = runtime[section];
+    if (values === undefined) continue;
+    if (!isRecord(values)) {
+      errors.push(`runtimeSettings.${section} must be an object.`);
+      continue;
+    }
+    for (const [name, [min, max]] of Object.entries(fields)) {
+      const n = values[name];
+      if (n !== undefined && (typeof n !== "number" || !Number.isInteger(n) || n < min || n > max)) {
+        errors.push(`runtimeSettings.${section}.${name} must be an integer between ${min} and ${max}.`);
+      }
+    }
+  }
+  const quality = runtime.quality;
+  if (quality !== undefined && (!isRecord(quality) || (quality.temperature !== undefined &&
+    (typeof quality.temperature !== "number" || quality.temperature < 0 || quality.temperature > 1)))) {
+    errors.push("Invalid runtime quality settings or temperature.");
+  }
+  if (runtime.providerRpm !== undefined && (!isRecord(runtime.providerRpm) ||
+    Object.values(runtime.providerRpm).some(rpm => !isPositiveInteger(rpm) || rpm > 10000))) {
+    errors.push("Provider RPM must be between 1 and 10000.");
+  }
+}
+
+export function validateBackupPayload(value: unknown, options: { requireConfiguredProviders?: boolean } = {}): BackupValidationResult {
   const errors: string[] = [];
   const upgradedFrom = isRecord(value) && (value.schemaVersion === 4 || value.schemaVersion === 5 || value.schemaVersion === 6) ? value.schemaVersion : undefined;
   value = upgradeLegacyBackup(value);
@@ -382,59 +421,53 @@ export function validateBackupPayload(value: unknown): BackupValidationResult {
   }
 
   const global = settings.global;
-  if (!isRecord(global)) {
-    errors.push("settings.global must be an object.");
-  } else {
-    if (!isNonEmptyString(global.provider)) {
-      errors.push("settings.global.provider must be a string.");
-    } else if (!Object.values(AI_PROVIDERS).includes(global.provider as AIProvider)) {
-      errors.push("settings.global.provider must be a supported provider.");
-    }
-
-    if (!isPositiveInteger(global.retryCount) || global.retryCount > 10) {
-      errors.push("settings.global.retryCount must be between 1 and 10.");
-    }
-
-    if (global.runtimeSettings !== undefined && !isRecord(global.runtimeSettings)) {
-      errors.push("settings.global.runtimeSettings must be an object.");
+  if (!isRecord(global) || !isNonEmptyString(global.provider)) {
+    return { ok: false, errors: [...errors, "settings.global.provider must be a string."] };
+  }
+  let active: ProviderId;
+  try {
+    active = normalizeProviderId(global.provider);
+  } catch {
+    return { ok: false, errors: [...errors, "settings.global.provider must be a supported provider."] };
+  }
+  if (!isPositiveInteger(global.retryCount) || global.retryCount > 10) {
+    errors.push("settings.global.retryCount must be between 1 and 10.");
+  }
+  if (global.runtimeSettings !== undefined && !isRecord(global.runtimeSettings)) {
+    errors.push("settings.global.runtimeSettings must be an object.");
+  }
+  const runtime = isRecord(global.runtimeSettings) ? global.runtimeSettings : {};
+  validateRuntimeSettings(runtime, errors);
+  const fallback = runtime.aiFallback;
+  const enabled = new Set<string>([active]);
+  if (fallback !== undefined) {
+    if (!isRecord(fallback) || typeof fallback.enabled !== "boolean") {
+      errors.push("settings.global.runtimeSettings.aiFallback must have a boolean enabled flag.");
+    } else if (fallback.enabled) {
+      if (!isNonEmptyString(fallback.provider) || fallback.provider === active) {
+        errors.push("Fallback provider must be set and differ from the active provider.");
+      } else {
+        enabled.add(fallback.provider);
+      }
     }
   }
 
   const providers = settings.providers;
+  const normalized: Record<string, LlmSettings> = {};
   if (!isRecord(providers)) {
     errors.push("settings.providers must be an object.");
   } else {
-    const gemini = providers.gemini;
-    if (!isRecord(gemini)) {
+    if (!isRecord(providers.gemini)) {
       errors.push("settings.providers.gemini must be an object.");
-    } else {
-      if (!isNonEmptyString(gemini.model)) {
-        errors.push("settings.providers.gemini.model must be a string.");
-      } else if (/[\x00-\x1f]/.test(gemini.model)) {
-        errors.push("settings.providers.gemini.model is invalid.");
-      }
-      if (
-        typeof gemini.temperature !== "number" ||
-        !Number.isFinite(gemini.temperature) ||
-        gemini.temperature < 0 ||
-        gemini.temperature > 1
-      ) {
-        errors.push("settings.providers.gemini.temperature must be 0-1.");
-      }
-      if (!isPositiveInteger(gemini.maxOutputTokens)) {
-        errors.push("settings.providers.gemini.maxOutputTokens must be > 0.");
-      }
-      if (typeof gemini.useWebSearch !== "boolean") {
-        errors.push("settings.providers.gemini.useWebSearch must be boolean.");
-      }
-      if (typeof gemini.useThinking !== "boolean") {
-        errors.push("settings.providers.gemini.useThinking must be boolean.");
-      }
     }
-    for (const [provider, settings] of Object.entries(providers)) {
+    // Older exports may reference a catalog default without a saved provider row.
+    for (const provider of new Set([...Object.keys(providers), ...enabled])) {
       try {
         const id = normalizeProviderId(provider);
-        if (provider !== "gemini") validateLlmSettings(id, settings, { allowInactive: true });
+        if (id !== provider) throw new Error("Use the canonical provider ID.");
+        if (options.requireConfiguredProviders && enabled.has(id)) assertProviderConfigured(id);
+        const input = Object.hasOwn(providers, id) ? providers[id] : defaultProviderSettings(id);
+        normalized[id] = validateLlmSettings(id, input, { allowInactive: !enabled.has(id) });
       } catch (error) { errors.push(`settings.providers.${provider}: ${error instanceof Error ? error.message : "Invalid settings"}`); }
     }
   }
@@ -452,5 +485,18 @@ export function validateBackupPayload(value: unknown): BackupValidationResult {
     return { ok: false, errors };
   }
 
-  return { ok: true, payload: value as BackupPayload, upgradedFrom };
+  const payload = value as BackupPayload;
+  return {
+    ok: true,
+    payload: {
+      ...payload,
+      settings: {
+        ...payload.settings,
+        global: { ...payload.settings.global, provider: active },
+        providers: normalized as BackupPayload["settings"]["providers"],
+        tasks: [...payload.settings.tasks].sort((a, b) => a.sortOrder - b.sortOrder),
+      },
+    },
+    upgradedFrom,
+  };
 }

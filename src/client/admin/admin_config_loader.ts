@@ -18,7 +18,7 @@ type ConfigLoaderDependencies = {
 };
 
 export type AdminConfigLoader = {
-  load(): Promise<void>;
+  load(): Promise<boolean>;
 };
 
 export function initAdminConfigLoader(
@@ -28,7 +28,7 @@ export function initAdminConfigLoader(
   const { request, state, feedback } = context;
   const { setStatus } = feedback;
 
-  const load = async (): Promise<void> => {
+  const load = async (): Promise<boolean> => {
     try {
       setStatus("Hämtar konfiguration...");
       context.refs.checkButton.disabled = true;
@@ -43,12 +43,14 @@ export function initAdminConfigLoader(
       await dependencies.targetAudiences.loadCatalog();
       await dependencies.tasks.loadCatalog();
       setStatus("Konfiguration hämtad.");
+      return true;
     } catch (error) {
       setStatus(
         error instanceof Error
           ? error.message
           : "Kunde inte hämta konfiguration.",
       );
+      return false;
     } finally {
       context.refs.checkButton.disabled = false;
     }
